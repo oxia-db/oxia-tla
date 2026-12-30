@@ -16,8 +16,8 @@ models:
         (cd "$dir" && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/../channel" tlc -workers auto -metadir "$PWD/../../.tlc/$name" -config "$name.cfg" "$name.tla")
     done
 
-# Each spec/<dir>/mutants/Mutant<Name>.cfg is broken on purpose and must be caught. TLC runs in
-# their folder: it ignores the library when the file has a path
+# TLC runs in the folder of the mutants: it ignores the library when the file has a path.
+# Each spec/<dir>/mutants/Mutant<Name>.cfg is broken on purpose and must be caught
 mutants:
     #!/usr/bin/env bash
     set -uo pipefail
