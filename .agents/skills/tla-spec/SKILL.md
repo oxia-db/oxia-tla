@@ -26,6 +26,8 @@ In a folder:
 
 - Model what a real server can do. Where a step is simpler or freer than the code, say so in a comment.
 - Put a rule that matters in an operator of its own, e.g. `CanCommit`, so that a mutant can replace it.
+- Say in the header which system model the module assumes: what can fail, and what progress needs. Where a property has a
+  term in Raynal's "Fault-Tolerant Message-Passing Distributed Systems", name it, and say where ours differs.
 - Use full names, and the same word for the same thing everywhere. Comments say why, not what.
 - A variable that only records what happened, for an invariant, isn't part of the protocol: say so where it is declared.
 

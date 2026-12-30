@@ -18,7 +18,12 @@
 (*                                                                         *)
 (* Progress needs more: a receiver must act in the end. A model says so    *)
 (* with a fair receive (WF). It stands for a sender that repeats a message *)
-(* until it is answered, over a channel that doesn't lose every copy.      *)
+(* until it is answered.                                                   *)
+(*                                                                         *)
+(* In the terms of Raynal's "Fault-Tolerant Message-Passing Distributed     *)
+(* Systems", this is a fair channel, plus copies: a message can be lost,   *)
+(* but one that is sent again and again arrives in the end. Only progress  *)
+(* needs that it arrives. Safety holds without any fairness.               *)
 (***************************************************************************)
 
 VARIABLE messages
