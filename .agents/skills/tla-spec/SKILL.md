@@ -17,7 +17,7 @@ The specification has the shape of the code: servers that pass messages over an 
 In a folder:
 
 - `<Module>.tla`: the actions and the invariants of one concern, e.g. `Leader.tla`.
-- `Shard.tla`, `Client.tla`, `Ctl.tla`: the modules of the folder combined. This is the check that counts: modules
+- `DataServer.tla`, `Client.tla`, `Ctl.tla`: the modules of the folder combined. This is the check that counts: modules
   that are right alone can break together.
 - `MC<Module><Case>.tla` and `.cfg`: a model with bounds. It must pass.
 - `mutants/Mutant<Module><Mistake>.tla` and `.cfg`: a specification broken on purpose. It must be caught.
