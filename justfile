@@ -34,11 +34,11 @@ mutants:
     done
     exit $failed
 
-# Check one model and show its output, for example: just model channel MCChannel
+# Check one model and show its output, for example: just model channel MCUnreliableChannel
 model dir name:
     cd spec/{{dir}} && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/../channel" tlc -workers auto -metadir "$PWD/../../.tlc/{{name}}" -config "{{name}}.cfg" "{{name}}.tla"
 
-# Check one mutant and show its output, for example: just mutant channel MutantChannelOnce
+# Check one mutant and show its output, for example: just mutant channel MutantUnreliableChannelOnce
 mutant dir name:
     cd spec/{{dir}}/mutants && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:$PWD/../../channel" tlc -workers auto -metadir "$PWD/../../../.tlc/{{name}}" -config "{{name}}.cfg" "{{name}}.tla"
 

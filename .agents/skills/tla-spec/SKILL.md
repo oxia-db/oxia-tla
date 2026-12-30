@@ -9,7 +9,7 @@ description: Rules for the TLA+ specifications of Oxia - folders, modules, model
 
 The specification has the shape of the code: servers that pass messages over an unreliable channel.
 
-- `spec/channel/`: the channel, `Channel.tla`. The other folders use it.
+- `spec/channel/`: the channel, `UnreliableChannel.tla`. The other folders use it.
 - `spec/shard/`: what a server does with a shard. Its API is messages.
 - `spec/client/`: a client, which calls that API to write and read. Whether its operations are linear is checked here.
 - `spec/ctl/`: the coordinator, which calls that API to finish a change, e.g. an election.
@@ -24,6 +24,9 @@ In a folder:
 
 ## Modules
 
+- A role receives only with `Receive` of the channel, and no action depends on a message being absent: a real server
+  can't know that.
+- Call `Receive` in a conjunct of the action, next to its guard: an error trace then names the action, not `Receive`.
 - Model what a real server can do. Where a step is simpler or freer than the code, say so in a comment.
 - Put a rule that matters in an operator of its own, e.g. `CanCommit`, so that a mutant can replace it.
 - Say in the header which system model the module assumes: what can fail, and what progress needs. Where a property has
