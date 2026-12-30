@@ -1,0 +1,39 @@
+---
+name: tla-spec
+description: Rules for the TLA+ specifications of Oxia - folders, modules, models, mutants, names and comments. Use before writing or reviewing anything under spec/.
+---
+
+# TLA+ specifications
+
+## Layout
+
+The specification has the shape of the code: servers that pass messages over an unreliable channel.
+
+- `spec/channel/`: the channel, `Channel.tla`. The other folders use it.
+- `spec/shard/`: what a server does with a shard. Its API is messages.
+- `spec/client/`: a client, which calls that API to write and read. Whether its operations are linear is checked here.
+- `spec/ctl/`: the coordinator, which calls that API to finish a change, e.g. an election.
+
+In a folder:
+
+- `<Module>.tla`: the actions and the invariants of one concern, e.g. `Leader.tla`.
+- `Shard.tla`, `Client.tla`, `Ctl.tla`: the modules of the folder combined. This is the check that counts: modules that are right
+  alone can break together.
+- `MC<Module><Case>.tla` and `.cfg`: a model with bounds. It must pass.
+- `mutants/Mutant<Module><Mistake>.tla` and `.cfg`: a specification broken on purpose. It must be caught.
+
+## Modules
+
+- Model what a real server can do. Where a step is simpler or freer than the code, say so in a comment.
+- Put a rule that matters in an operator of its own, e.g. `CanCommit`, so that a mutant can replace it.
+- Use full names, and the same word for the same thing everywhere. Comments say why, not what.
+- A variable that only records what happened, for an invariant, isn't part of the protocol: say so where it is declared.
+
+## Models and mutants
+
+- Every rule has a mutant. A mutant replaces an operator in its `.cfg` (`CanCommit <- LeaderIsEnough`), or relies on
+  something that doesn't hold.
+- An invariant must not use the operator that a mutant replaces: the mutant would weaken its own check.
+- Check progress as well as safety: a specification that does nothing is safe.
+- Use symmetry only for safety, and only between values that are really interchangeable.
+- Keep a model small enough to finish. A passing check covers its bounds only: it is evidence, not a proof.
