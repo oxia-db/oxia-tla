@@ -16,7 +16,8 @@ models:
         (cd "$dir" && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/../channel" tlc -workers auto -metadir "$PWD/../../.tlc/$name" -config "$name.cfg" "$name.tla")
     done
 
-# Each spec/<dir>/mutants/Mutant<Name>.cfg is broken on purpose and must be caught
+# Each spec/<dir>/mutants/Mutant<Name>.cfg is broken on purpose and must be caught. TLC runs in
+# their folder: it ignores the library when the file has a path
 mutants:
     #!/usr/bin/env bash
     set -uo pipefail
@@ -24,7 +25,7 @@ mutants:
     failed=0
     for cfg in spec/*/mutants/Mutant*.cfg; do
         dir=$(dirname "$(dirname "$cfg")"); name=$(basename "$cfg" .cfg)
-        out=$(cd "$dir" && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD:$PWD/../channel" tlc -workers auto -metadir "$PWD/../../.tlc/$name" -config "mutants/$name.cfg" "mutants/$name.tla" 2>&1)
+        out=$(cd "$dir/mutants" && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:$PWD/../../channel" tlc -workers auto -metadir "$PWD/../../../.tlc/$name" -config "$name.cfg" "$name.tla" 2>&1)
         if grep -qE "^Error: (Invariant|Action property|Temporal properties)" <<<"$out"; then
             echo "=== $name: caught: $(grep -m1 -E '^Error: ' <<<"$out")"
         else
@@ -39,7 +40,7 @@ model dir name:
 
 # Check one mutant and show its output, for example: just mutant channel MutantChannelOnce
 mutant dir name:
-    cd spec/{{dir}} && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD:$PWD/../channel" tlc -workers auto -metadir "$PWD/../../.tlc/{{name}}" -config "mutants/{{name}}.cfg" "mutants/{{name}}.tla"
+    cd spec/{{dir}}/mutants && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:$PWD/../../channel" tlc -workers auto -metadir "$PWD/../../../.tlc/{{name}}" -config "{{name}}.cfg" "{{name}}.tla"
 
 # Remove checker output
 clean:
