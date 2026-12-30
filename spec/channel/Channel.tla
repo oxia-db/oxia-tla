@@ -1,7 +1,7 @@
 ------------------------------ MODULE Channel ------------------------------
 (***************************************************************************)
-(* The channel between all servers, the coordinator too. It is unreliable. *)
-(*                                                                         *)
+(* The channel between the servers, the coordinator and the clients. It    *)
+(* is unreliable.                                                          *)
 (* It is the set of every message ever sent, and nothing is removed from   *)
 (* it. A receiver takes any message of the set, at any time:               *)
 (*                                                                         *)
