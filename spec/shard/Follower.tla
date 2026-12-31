@@ -63,18 +63,18 @@ HasPrevious(log, m) ==
     /\ Len(log) >= m.previous.offset
     /\ PreviousOf(log, m.entry.offset) = m.previous
 
-\* The follower has a different entry in the place of the one of the message
-Conflicts(log, m) ==
+\* The follower has the entry of the message already. By LogsMatch, the term is enough
+HasEntry(log, m) ==
     /\ Len(log) >= m.entry.offset
-    /\ log[m.entry.offset].term # m.entry.term
+    /\ log[m.entry.offset].term = m.entry.term
 
-\* The follower cuts its log only where an entry differs, and takes the leader's.
-\* An entry that it has already changes nothing. A longer log is no reason to
-\* cut: the message may be an old one, and the leader may count on what follows.
+\* With the entry, the log stays as it is, also when it is longer: the message may be an
+\* old one, and the leader may count on what follows. Without it, the entry goes right
+\* after the one before it. What else is there comes from another leader, and is cut.
 UpdatedLog(log, m) ==
-    CASE Conflicts(log, m)         -> Append(SubSeq(log, 1, m.previous.offset), m.entry)
-      [] Len(log) < m.entry.offset -> Append(log, m.entry)
-      [] OTHER                     -> log
+    IF HasEntry(log, m)
+    THEN log
+    ELSE Append(SubSeq(log, 1, m.previous.offset), m.entry)
 
 \* Not past the message: what comes after it may differ from the leader's log
 UpdatedCommit(commit, m) == Max(commit, Min(m.commit, m.entry.offset))
