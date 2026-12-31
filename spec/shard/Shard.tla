@@ -35,9 +35,11 @@ VARIABLE state  \* [DataServers -> States]
 \* term of its own, the one that it is in now (States).
 Entry == [term: Nat, offset: Nat \ {0}, value: Values]
 
-\* The term and the offset name an entry. Offset 0 is before the first entry: offsets
-\* start at 1 here, and at 0 in the code.
+\* The term and the offset name an entry
 EntryId == [term: Nat, offset: Nat]
+
+\* What comes before the first entry. Offsets start at 1 here, and at 0 in the code
+BeforeFirst == [term |-> 0, offset |-> 0]
 
 \* What goes from one state to the next. The entries up to `commit` are known as
 \* committed.

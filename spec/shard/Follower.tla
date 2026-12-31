@@ -21,8 +21,12 @@ EXTENDS Shard, UnreliableChannel
 
 Max(a, b) == IF a > b THEN a ELSE b
 
-\* The term of the entry at an offset, and 0 before the first entry
-TermAt(log, offset) == IF offset = 0 THEN 0 ELSE log[offset].term
+\* The entry before the one at an offset
+PreviousOf(log, offset) ==
+    IF offset = 1
+    THEN BeforeFirst
+    ELSE LET previous == log[offset - 1]
+         IN [term |-> previous.term, offset |-> previous.offset]
 
 (***************************************************************************)
 (* An Append has one entry of the leader, and names the one before it. Its *)
@@ -36,7 +40,7 @@ TermAt(log, offset) == IF offset = 0 THEN 0 ELSE log[offset].term
 AppendMessage(term, log, offset, commit) ==
     [type     |-> "Append",
      term     |-> term,         \* the one that the shard of the leader is in
-     previous |-> [term |-> TermAt(log, offset - 1), offset |-> offset - 1],
+     previous |-> PreviousOf(log, offset),
      entry    |-> log[offset],  \* its offset, its value, and the term that wrote it
      commit   |-> commit]
 
@@ -57,12 +61,12 @@ IsOfTerm(n, m) == m.term = state[n].term
 \* The follower has the entry that comes before the one of the message
 HasPrevious(log, m) ==
     /\ Len(log) >= m.previous.offset
-    /\ TermAt(log, m.previous.offset) = m.previous.term
+    /\ PreviousOf(log, m.entry.offset) = m.previous
 
 \* The follower has a different entry in the place of the one of the message
 Conflicts(log, m) ==
     /\ Len(log) >= m.entry.offset
-    /\ TermAt(log, m.entry.offset) # m.entry.term
+    /\ log[m.entry.offset].term # m.entry.term
 
 \* The follower cuts its log only where an entry differs, and takes the leader's.
 \* An entry that it has already changes nothing. A longer log is no reason to
