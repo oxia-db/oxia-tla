@@ -1,6 +1,6 @@
 ---- MODULE MutantLeaderWaitForAll ----
-\* It waits for every data server, also one that is down
+\* It waits for every replica, also one that is down
 EXTENDS MCReplication
 EveryoneHasIt(n, offset) ==
-    \A ds \in DataServers \ {n} : state[n].quorum.acknowledged[ds] >= offset
+    \A replica \in Replicas \ {n} : state[n].quorum.acknowledged[replica] >= offset
 ====
