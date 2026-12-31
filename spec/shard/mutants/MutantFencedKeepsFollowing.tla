@@ -6,7 +6,7 @@ AnswerAsFollower(n) ==
         /\ m.type = "NewTerm"
         /\ m.receiver = n
         /\ \/ m.term > state[n].term
-           \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
+           \/ m.term = state[n].term /\ state[n].role = "Fenced"
         /\ IF state[n].role = "Follower"
            THEN UNCHANGED state
            ELSE state' = [state EXCEPT ![n] = Fence(@, m.term)]

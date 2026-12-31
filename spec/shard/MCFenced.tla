@@ -89,7 +89,7 @@ IsUseful(m) ==
       [] m.type \in {"NewTerm", "BecomeLeader"} ->
             state[m.receiver].term <= m.term
       [] m.type = "Ack" ->
-            \E n \in Leaders : /\ IsSameTerm(n, m)
+            \E n \in Leaders : /\ m.term = state[n].term
                                /\ state[n].quorum.acknowledged[m.sender] < m.offset
       [] m.type = "NewTermResponse" -> m \in Answers /\ meta.leader = NoLeader
       [] OTHER -> TRUE

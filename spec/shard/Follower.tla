@@ -56,9 +56,6 @@ FollowerMessages ==
 
 -----------------------------------------------------------------------------
 
-\* The message is from the leader of the follower's term, not an earlier one
-IsSameTerm(n, m) == m.term = state[n].term
-
 \* The follower has the entry that comes before the one of the message
 HasPrevious(log, m) ==
     /\ Len(log) >= m.previous.offset
@@ -97,7 +94,7 @@ HandleAppend(n) ==
     /\ n \in Followers
     /\ Receive(LAMBDA m :
           /\ m.type = "Append"
-          /\ IsSameTerm(n, m)
+          /\ m.term = state[n].term  \* not from the leader of an earlier term
           /\ HasPrevious(Log(n), m)
           /\ state' = [state EXCEPT ![n].storage = UpdatedStorage(@, m)]
           /\ Send(AckMessage(n, m.entry.offset)))

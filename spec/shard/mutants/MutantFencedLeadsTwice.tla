@@ -6,7 +6,7 @@ LeadAgain(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "BecomeLeader"
           /\ m.receiver = n
-          /\ IsSameTerm(n, m)
+          /\ m.term = state[n].term
           /\ state' = [state EXCEPT ![n] = Lead(WithEntry(@, NoOp), {m.ensemble})])
     /\ UNCHANGED messages
 ====

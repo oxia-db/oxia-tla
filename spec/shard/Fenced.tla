@@ -94,7 +94,7 @@ HandleNewTerm(n) ==
         /\ m.type = "NewTerm"
         /\ m.receiver = n
         /\ \/ m.term > state[n].term
-           \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
+           \/ m.term = state[n].term /\ state[n].role = "Fenced"
         /\ state' = [state EXCEPT ![n] = Fence(@, m.term)]
         /\ Send(NewTermResponseMessage(n, m.term)))
 
@@ -126,7 +126,7 @@ HandleBecomeLeader(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "BecomeLeader"
           /\ m.receiver = n
-          /\ IsSameTerm(n, m)
+          /\ m.term = state[n].term
           /\ LastOf(Log(n)).term < state[n].term
           /\ state' = [state EXCEPT ![n] = Lead(WithEntry(@, NoOp), {m.ensemble})])
     /\ UNCHANGED messages
@@ -151,7 +151,7 @@ HandleNewLeader(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "Append"
           /\ \/ m.term > state[n].term
-             \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
+             \/ m.term = state[n].term /\ state[n].role = "Fenced"
           /\ state' = [state EXCEPT ![n] = Follow(Fence(@, m.term))])
     /\ UNCHANGED messages
 

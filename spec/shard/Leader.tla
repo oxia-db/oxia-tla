@@ -95,7 +95,7 @@ HandleAck(n) ==
     /\ IsLeader(n)
     /\ Receive(LAMBDA m :
           /\ m.type = "Ack"
-          /\ IsSameTerm(n, m)
+          /\ m.term = state[n].term
           /\ state' = [state EXCEPT ![n].quorum.acknowledged[m.sender] = Max(@, m.offset)])
     /\ UNCHANGED messages
 
