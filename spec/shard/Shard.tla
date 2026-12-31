@@ -4,13 +4,13 @@
 (* becomes another.                                                        *)
 (*                                                                         *)
 (* A replica is a copy of the shard, on a data server of its own. If that  *)
-(* data server loses its disk, the replica is gone for good, and a new one *)
-(* takes its place.                                                        *)
+(* data server loses its disk, the replica is gone for good. A new one     *)
+(* takes its place, under a new name: nobody takes it for the old one.     *)
 (*                                                                         *)
 (* A replica has one state. Each state is a role with its own values, as   *)
 (* in the code (oxia-ds-shard, src/state):                                 *)
 (*                                                                         *)
-(*   NotMember  it is not created yet                                      *)
+(*   NotMember  it has no storage yet                                      *)
 (*   Fenced     its term has no leader yet, as far as it knows             *)
 (*   Follower   it takes the entries of the leader of its term             *)
 (*   Leader     it leads its term, and has a quorum                        *)
@@ -20,12 +20,12 @@
 (*                                                                         *)
 (* System model: replicas crash and recover. One comes back fenced,        *)
 (* with what is on disk: its term and its log. It may have an older        *)
-(* quorum offset, and learns it again. The crash itself isn't here.        *)
+(* quorum offset, and learns it again. The crash itself is in Fenced.      *)
 (***************************************************************************)
 EXTENDS Integers, Sequences
 
 CONSTANTS
-    Replicas,   \* also those that are not created yet
+    Replicas,   \* also those that have no storage yet
     Values      \* what the clients write. Each value is sent as one write, so it
                 \* stands for the ID that a real write has beside its value
 
@@ -35,9 +35,14 @@ VARIABLE state  \* [Replicas -> States]
 (* The values of a role                                                    *)
 (***************************************************************************)
 
+\* The value of the entry that starts a term (Fenced). No client wrote it
+NoOp == "NoOp"
+
+ASSUME NoOp \notin Values
+
 \* The term is the one of the leader that wrote the entry, and it stays. The shard has a
 \* term of its own, the one that it is in now (States).
-Entry == [term: Nat, offset: Nat \ {0}, value: Values]
+Entry == [term: Nat, offset: Nat \ {0}, value: Values \union {NoOp}]
 
 \* The term and the offset name an entry
 EntryId == [term: Nat, offset: Nat]
@@ -59,9 +64,10 @@ BeforeFirst == [term |-> 0, offset |-> 0]
 (*                 |     quorum_offset                                     *)
 (*                 commit_offset                                           *)
 (*                                                                         *)
-(* Only the quorum offset is a value here. All of the log is on disk, so   *)
-(* the durable offset is its length. The database follows from the log up  *)
-(* to the quorum offset, sooner or later, so it would only add states.     *)
+(* Only the quorum offset is a value here. The durable offset is the       *)
+(* length of the log. Only that of a leader can be lower, which counts     *)
+(* when it crashes (Fenced). The database follows from the log up to the   *)
+(* quorum offset, sooner or later, so it would only add states.            *)
 (***************************************************************************)
 Storage == [log: Seq(Entry), quorum_offset: Nat]
 
@@ -71,9 +77,10 @@ EmptyStorage == [log |-> <<>>, quorum_offset |-> 0]
 \* or two of them, and the last offset that each replica acknowledged
 Quorum == [ensembles: SUBSET SUBSET Replicas, acknowledged: [Replicas -> Nat]]
 
-NotMember == [role |-> "NotMember"]
+\* It has no storage, and is before the first term, which is 1
+NotMember == [role |-> "NotMember", term |-> 0]
 
-\* A replica that isn't created yet has nothing
+\* One without a storage starts with an empty one
 StorageOf(s) == IF s = NotMember THEN EmptyStorage ELSE s.storage
 
 States ==
