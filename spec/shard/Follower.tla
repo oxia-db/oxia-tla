@@ -85,6 +85,8 @@ UpdatedStorage(storage, m) ==
     [log           |-> UpdatedLog(storage.log, m),
      quorum_offset |-> UpdatedQuorumOffset(storage.quorum_offset, m)]
 
+Followers == {n \in DataServers : state[n].role = "Follower"}
+
 (***************************************************************************)
 (* A follower without the entry before does nothing here. A real one       *)
 (* answers with the term and offset of an entry of its own, which tells    *)
@@ -92,7 +94,7 @@ UpdatedStorage(storage, m) ==
 (* time, so the answer would only add states.                              *)
 (***************************************************************************)
 HandleAppend(n) ==
-    /\ state[n].role = "Follower"
+    /\ n \in Followers
     /\ Receive(LAMBDA m :
           /\ m.type = "Append"
           /\ IsSameTerm(n, m)

@@ -19,7 +19,8 @@ In a folder:
 - `<Module>.tla`: the actions and the invariants of one concern, e.g. `Leader.tla`.
 - `DataServer.tla`, `Client.tla`, `Ctl.tla`: the modules of the folder combined. This is the check that counts: modules
   that are right alone can break together.
-- `MC<Module><Case>.tla` and `.cfg`: a model with bounds. It must pass.
+- `MC<Module><Case>.tla` and `.cfg`: a model with bounds. It must pass. One that runs several modules is named after
+  what it shows, e.g. `MCReplication`.
 - `mutants/Mutant<Module><Mistake>.tla` and `.cfg`: a specification broken on purpose. It must be caught.
 
 ## Modules
@@ -28,7 +29,7 @@ In a folder:
   can't know that.
 - Call `Receive` in a conjunct of the action, next to its guard: an error trace then names the action, not `Receive`.
 - Model what a real server can do. Where a step is simpler or freer than the code, say so in a comment.
-- Put a rule that matters in an operator of its own, e.g. `CanCommit`, so that a mutant can replace it.
+- Put a rule that matters in an operator of its own, e.g. `MajorityHas`, so that a mutant can replace it.
 - Say in the header which system model the module assumes: what can fail, and what progress needs. Where a property has
   a term in Raynal's "Fault-Tolerant Message-Passing Distributed Systems", name it, and say where ours differs.
 - Use full names, and the same word for the same thing everywhere. Comments say why, not what.
@@ -38,7 +39,7 @@ In a folder:
 
 ## Models and mutants
 
-- Every rule has a mutant. A mutant replaces an operator in its `.cfg` (`CanCommit <- LeaderIsEnough`), or relies on
+- Every rule has a mutant. A mutant replaces an operator in its `.cfg` (`MajorityHas <- LeaderIsEnough`), or relies on
   something that doesn't hold.
 - An invariant must not use the operator that a mutant replaces: the mutant would weaken its own check.
 - Check progress as well as safety: a specification that does nothing is safe.
