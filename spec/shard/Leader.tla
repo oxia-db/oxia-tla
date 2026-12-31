@@ -8,7 +8,7 @@
 (*     |                 |----- Append ------>| appends it                 *)
 (*     |                 |<------ Ack --------|                            *)
 (*     |                 | a majority has it                               *)
-(*     |<--- Written ----|                    |                            *)
+(*     |<-WriteResponse-|                    |                            *)
 (*     |                 |----- Append ------>| learns that a majority has *)
 (*     |                 |                    | it: the quorum offset      *)
 (*                                                                         *)
@@ -29,13 +29,13 @@ EXTENDS Follower, FiniteSets
 WriteMessage(value) == [type |-> "Write", value |-> value]
 
 \* The answer to a Write: a majority has the entry with its value
-WrittenMessage(entry) ==
-    [type |-> "Written", value |-> entry.value, offset |-> entry.offset]
+WriteResponseMessage(entry) ==
+    [type |-> "WriteResponse", value |-> entry.value, offset |-> entry.offset]
 
 LeaderMessages ==
     [type: {"Write"}, value: Values]
     \union
-    [type: {"Written"}, value: Values, offset: Nat \ {0}]
+    [type: {"WriteResponse"}, value: Values, offset: Nat \ {0}]
 
 (***************************************************************************)
 (* The ensemble is the data servers that count for a majority. The         *)
@@ -139,7 +139,7 @@ Answer(n, offset) ==
     /\ IsLeader(n)
     /\ offset \in 1..Len(Log(n))
     /\ CanAnswer(n, offset)
-    /\ Send(WrittenMessage(Log(n)[offset]))
+    /\ Send(WriteResponseMessage(Log(n)[offset]))
     /\ UNCHANGED state
 
 -----------------------------------------------------------------------------
@@ -174,7 +174,7 @@ QuorumEntriesAreOnMajority ==
 \* A majority has each write that was answered, at the offset of the answer. The data
 \* servers that have it may have an older quorum offset.
 AnsweredIsOnMajority ==
-    \A m \in messages : m.type = "Written" =>
+    \A m \in messages : m.type = "WriteResponse" =>
         LET holders == {n \in Replicas :
                            m.offset <= Len(Log(n)) /\ Log(n)[m.offset].value = m.value}
         IN \A n \in Leaders : IsMajorityOfEach(holders, state[n].quorum.ensembles)

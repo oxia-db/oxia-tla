@@ -59,7 +59,7 @@ MessagesOK == messages \subseteq FollowerMessages \union LeaderMessages
 WritesAreAnswered ==
     \A offset \in Offsets :
         (Len(Log(TheLeader)) >= offset) ~>
-            (\E m \in messages : m.type = "Written" /\ m.offset = offset)
+            (\E m \in messages : m.type = "WriteResponse" /\ m.offset = offset)
 
 \* The healthy data servers get the quorum offset of the leader, also when no write
 \* follows. With WritesAreAnswered, this is the termination of the broadcast.
