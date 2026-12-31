@@ -31,6 +31,8 @@ VARIABLE state  \* [DataServers -> States]
 (* The values of a role                                                    *)
 (***************************************************************************)
 
+\* The term is the one of the leader that wrote the entry, and it stays. The shard has a
+\* term of its own, the one that it is in now (States).
 Entry == [term: Nat, offset: Nat \ {0}, value: Values]
 
 \* What goes from one state to the next. The entries up to `commit` are known as

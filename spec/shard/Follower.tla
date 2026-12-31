@@ -36,9 +36,9 @@ TermAt(log, offset) == IF offset = 0 THEN 0 ELSE log[offset].term
 (***************************************************************************)
 AppendMessage(term, log, offset, commit) ==
     [type          |-> "Append",
-     term          |-> term,
+     term          |-> term,          \* the one that the shard of the leader is in
      previous_term |-> TermAt(log, offset - 1),
-     entry         |-> log[offset],
+     entry         |-> log[offset],   \* its offset, its value, and the term that wrote it
      commit        |-> commit]
 
 \* The log of the sender is the leader's up to the offset
