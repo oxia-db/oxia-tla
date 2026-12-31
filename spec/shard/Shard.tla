@@ -31,10 +31,10 @@ VARIABLE state  \* [DataServers -> States]
 (* The values of a role                                                    *)
 (***************************************************************************)
 
-Entry == [term: Nat, value: Values]
+Entry == [term: Nat, offset: Nat \ {0}, value: Values]
 
-\* What goes from one state to the next. The offset of an entry is its index in
-\* the log, and the entries up to `commit` are known as committed.
+\* What goes from one state to the next. The entries up to `commit` are known as
+\* committed.
 Storage == [log: Seq(Entry), commit: Nat]
 
 EmptyStorage == [log |-> <<>>, commit |-> 0]
@@ -83,6 +83,9 @@ Min(a, b) == IF a < b THEN a ELSE b
 (* What must always hold *)
 
 StateOK == state \in [DataServers -> States]
+
+\* An entry is in the log at its offset, so a log has no gap
+EntriesInPlace == \A n \in Members : \A i \in 1..Len(Log(n)) : Log(n)[i].offset = i
 
 \* A data server has every entry that it knows as committed
 CommitWithinLog == \A n \in Members : Commit(n) <= Len(Log(n))

@@ -9,17 +9,17 @@ CONSTANT TheFollower   \* the follower, in term 2
 
 vars == <<state, messages>>
 
-E(term, value) == [term |-> term, value |-> value]
+E(term, offset, value) ==
+    [term |-> term, offset |-> offset, value |-> value]
 
-LeaderLog == <<E(1, "a"), E(2, "b"), E(2, "c")>>
+LeaderLog == <<E(1, 1, "a"), E(2, 2, "b"), E(2, 3, "c")>>
 
 \* The leader of term 1 wrote "x" and "y", but never committed them
-OldLeaderLog == <<E(1, "a"), E(1, "x"), E(1, "y")>>
+OldLeaderLog == <<E(1, 1, "a"), E(1, 2, "x"), E(1, 3, "y")>>
 
 \* What a leader sends of its log, with any commit offset that it had
 Appends(term, log, commits) ==
-    {AppendMessage(term, log, i - 1, log[i], c) : i \in 1..Len(log), c \in commits}
-    \union {AppendMessage(term, log, c, NoEntry, c) : c \in commits \ {0}}
+    {AppendMessage(term, log, offset, commit) : offset \in 1..Len(log), commit \in commits}
 
 \* The follower starts with a part of either log, and knows as committed any part
 \* of it that can be
