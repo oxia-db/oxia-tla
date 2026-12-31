@@ -14,23 +14,23 @@ E(term, offset, value) ==
 
 LeaderLog == <<E(1, 1, "a"), E(2, 2, "b"), E(2, 3, "c")>>
 
-\* The leader of term 1 wrote "x" and "y", but never committed them
+\* The leader of term 1 wrote "x" and "y", but no majority had them
 OldLeaderLog == <<E(1, 1, "a"), E(1, 2, "x"), E(1, 3, "y")>>
 
-\* What a leader sends of its log, with any commit offset that it had
-Appends(term, log, commits) ==
-    {AppendMessage(term, log, offset, commit) : offset \in 1..Len(log), commit \in commits}
+\* What a leader sends of its log, with any quorum offset that it had
+Appends(term, log, quorum_offsets) ==
+    {AppendMessage(term, log, offset, quorum_offset) :
+        offset \in 1..Len(log), quorum_offset \in quorum_offsets}
 
-\* The follower starts with a part of either log, and knows as committed any part
-\* of it that can be
+\* The follower starts with a part of either log, and any quorum offset that it can have
 Init ==
     /\ \E log \in {LeaderLog, OldLeaderLog} : \E length \in 0..Len(log) :
-          \E commit \in 0..Min(length, Len(LeaderLog)) :
-             /\ SubSeq(log, 1, commit) = SubSeq(LeaderLog, 1, commit)
+          \E quorum_offset \in 0..Min(length, Len(LeaderLog)) :
+             /\ SubSeq(log, 1, quorum_offset) = SubSeq(LeaderLog, 1, quorum_offset)
              /\ state = [n \in DataServers |->
                             Follow([Fence(NotMember, 2) EXCEPT
-                                       !.storage = [log    |-> SubSeq(log, 1, length),
-                                                    commit |-> commit]])]
+                                       !.storage = [log           |-> SubSeq(log, 1, length),
+                                                    quorum_offset |-> quorum_offset]])]
     /\ messages = Appends(2, LeaderLog, 0..3) \union Appends(1, OldLeaderLog, 0..1)
 
 Next == HandleAppend(TheFollower)
@@ -50,12 +50,12 @@ IsLeadersUpTo(offset) ==
 AcknowledgedIsHeld ==
     \A m \in messages : m.type = "Ack" => IsLeadersUpTo(m.offset)
 
-CommittedIsTheLeaders == IsLeadersUpTo(Commit(TheFollower))
+QuorumEntriesAreTheLeaders == IsLeadersUpTo(QuorumOffset(TheFollower))
 
-\* The follower gets the whole log of its leader, and its commit offset, also when
+\* The follower gets the whole log of its leader, and its quorum offset, also when
 \* it starts with entries that the leader doesn't have
 CatchesUp ==
     <>[](/\ Log(TheFollower) = LeaderLog
-         /\ Commit(TheFollower) = Len(LeaderLog))
+         /\ QuorumOffset(TheFollower) = Len(LeaderLog))
 
 =============================================================================

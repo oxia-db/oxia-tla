@@ -3,7 +3,7 @@
 (* A follower takes the entries of the leader of its term.                 *)
 (*                                                                         *)
 (*   leader                             follower                           *)
-(*     |----- Append(entry, commit) ----->| appends it, if it has the      *)
+(*     |----- Append(entry) ------------->| appends it, if it has the      *)
 (*     |                                  | entry before it, and cuts an   *)
 (*     |                                  | entry that differs             *)
 (*     |<------------- Ack ---------------| its log is the leader's so far *)
@@ -34,22 +34,23 @@ PreviousOf(log, offset) ==
 (* has one of another leader in that place. By LogsMatch, a follower that  *)
 (* has the entry before has the leader's log up to it.                     *)
 (*                                                                         *)
-(* A real leader also sends one without an entry, to tell only its commit  *)
+(* A real leader also sends one without an entry, to tell only its quorum  *)
 (* offset. Here it sends an entry again that the follower has.             *)
 (***************************************************************************)
-AppendMessage(term, log, offset, commit) ==
-    [type     |-> "Append",
-     term     |-> term,         \* the one that the shard of the leader is in
-     previous |-> PreviousOf(log, offset),
-     entry    |-> log[offset],  \* its offset, its value, and the term that wrote it
-     commit   |-> commit]
+AppendMessage(term, log, offset, quorum_offset) ==
+    [type          |-> "Append",
+     term          |-> term,         \* the one that the shard of the leader is in
+     previous      |-> PreviousOf(log, offset),
+     entry         |-> log[offset],  \* its offset, its value, and the term that wrote it
+     quorum_offset |-> quorum_offset]
 
 \* The log of the sender is the leader's up to the offset
 AckMessage(n, offset) ==
     [type |-> "Ack", term |-> state[n].term, sender |-> n, offset |-> offset]
 
 FollowerMessages ==
-    [type: {"Append"}, term: Nat, previous: EntryId, entry: Entry, commit: Nat]
+    [type: {"Append"}, term: Nat, previous: EntryId, entry: Entry,
+     quorum_offset: Nat]
     \union
     [type: {"Ack"}, term: Nat, sender: DataServers, offset: Nat]
 
@@ -77,11 +78,12 @@ UpdatedLog(log, m) ==
     ELSE Append(SubSeq(log, 1, m.previous.offset), m.entry)
 
 \* Not past the message: what comes after it may differ from the leader's log
-UpdatedCommit(commit, m) == Max(commit, Min(m.commit, m.entry.offset))
+UpdatedQuorumOffset(quorum_offset, m) ==
+    Max(quorum_offset, Min(m.quorum_offset, m.entry.offset))
 
 UpdatedStorage(storage, m) ==
-    [log    |-> UpdatedLog(storage.log, m),
-     commit |-> UpdatedCommit(storage.commit, m)]
+    [log           |-> UpdatedLog(storage.log, m),
+     quorum_offset |-> UpdatedQuorumOffset(storage.quorum_offset, m)]
 
 (***************************************************************************)
 (* A follower without the entry before does nothing here. A real one       *)
@@ -101,12 +103,12 @@ HandleAppend(n) ==
 -----------------------------------------------------------------------------
 (* What must always hold *)
 
-\* A data server never takes back what it knows as committed, so it never cuts
+\* A data server never takes back an entry up to its quorum offset, so it never cuts
 \* there. A real one that would have to stops and reports it: the protocol is broken.
-CommittedIsKept ==
+QuorumEntriesAreKept ==
     [][\A n \in Replicas :
-         /\ Commit(n)' >= Commit(n)
-         /\ Len(Log(n)') >= Commit(n)
-         /\ SubSeq(Log(n)', 1, Commit(n)) = SubSeq(Log(n), 1, Commit(n))]_state
+         /\ QuorumOffset(n)' >= QuorumOffset(n)
+         /\ Len(Log(n)') >= QuorumOffset(n)
+         /\ SubSeq(Log(n)', 1, QuorumOffset(n)) = SubSeq(Log(n), 1, QuorumOffset(n))]_state
 
 =============================================================================

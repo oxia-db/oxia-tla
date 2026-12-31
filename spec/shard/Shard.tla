@@ -15,8 +15,8 @@
 (* uses, say, the quorum of a follower.                                    *)
 (*                                                                         *)
 (* System model: data servers crash and recover. One comes back fenced,    *)
-(* with what is on disk: its term and its log. It may know less of what is *)
-(* committed, and learns it again. The crash itself isn't here.            *)
+(* with what is on disk: its term and its log. It may have an older        *)
+(* quorum offset, and learns it again. The crash itself isn't here.        *)
 (***************************************************************************)
 EXTENDS Integers, Sequences
 
@@ -41,13 +41,29 @@ EntryId == [term: Nat, offset: Nat]
 \* What comes before the first entry. Offsets start at 1 here, and at 0 in the code
 BeforeFirst == [term |-> 0, offset |-> 0]
 
-\* What goes from one state to the next. The entries up to `commit` are known as
-\* committed.
-Storage == [log: Seq(Entry), commit: Nat]
+(***************************************************************************)
+(* The storage goes from one state to the next. Three offsets say how far  *)
+(* an entry has come, on each data server:                                 *)
+(*                                                                         *)
+(*   head_offset     the end of its log. All of the log is on its disk     *)
+(*   quorum_offset   on the disks of a majority, as far as it knows. These *)
+(*                   entries are never lost, nor changed                   *)
+(*   commit_offset   committed to its database                             *)
+(*                                                                         *)
+(*   log     1  2  3  4  5  6                                              *)
+(*                 |     |  head_offset                                    *)
+(*                 |     quorum_offset                                     *)
+(*                 commit_offset                                           *)
+(*                                                                         *)
+(* Only the quorum offset is a value here. The head offset is the length   *)
+(* of the log. The database follows from the log up to the quorum offset,  *)
+(* sooner or later, so it would only add states.                           *)
+(***************************************************************************)
+Storage == [log: Seq(Entry), quorum_offset: Nat]
 
-EmptyStorage == [log |-> <<>>, commit |-> 0]
+EmptyStorage == [log |-> <<>>, quorum_offset |-> 0]
 
-\* What the leader needs to commit an entry: a majority of each ensemble, one
+\* What the leader needs for its quorum offset: a majority of each ensemble, one
 \* or two of them, and the last offset that each data server acknowledged
 Quorum == [ensembles: SUBSET SUBSET DataServers, acknowledged: [DataServers -> Nat]]
 
@@ -84,7 +100,7 @@ Lead(s, ensembles) ==
 Replicas == {n \in DataServers : state[n] # NotMember}
 
 Log(n) == state[n].storage.log
-Commit(n) == state[n].storage.commit
+QuorumOffset(n) == state[n].storage.quorum_offset
 
 Min(a, b) == IF a < b THEN a ELSE b
 
@@ -96,8 +112,8 @@ StateOK == state \in [DataServers -> States]
 \* An entry is in the log at its offset, so a log has no gap
 EntriesInPlace == \A n \in Replicas : \A i \in 1..Len(Log(n)) : Log(n)[i].offset = i
 
-\* A data server has every entry that it knows as committed
-CommitWithinLog == \A n \in Replicas : Commit(n) <= Len(Log(n))
+\* A data server has every entry up to its quorum offset
+QuorumOffsetWithinLog == \A n \in Replicas : QuorumOffset(n) <= Len(Log(n))
 
 \* Two logs with the same term at an offset are the same up to it
 LogsMatch ==
@@ -106,12 +122,12 @@ LogsMatch ==
             Log(a)[i].term = Log(b)[i].term =>
                 SubSeq(Log(a), 1, i) = SubSeq(Log(b), 1, i)
 
-\* No two data servers have a different committed entry at an offset. This is the
-\* total order of a total order broadcast, where a data server delivers an entry
-\* once it knows it as committed. It holds for those that stop later too (uniform).
-CommittedAgree ==
+\* No two data servers have a different entry up to the quorum offsets of both. This is
+\* the total order of a total order broadcast, where a data server delivers an entry once
+\* its quorum offset is there. It holds for those that stop later too (uniform).
+LogsAgreeUpToQuorum ==
     \A a, b \in Replicas :
-        LET both == Min(Commit(a), Commit(b))
+        LET both == Min(QuorumOffset(a), QuorumOffset(b))
         IN SubSeq(Log(a), 1, both) = SubSeq(Log(b), 1, both)
 
 =============================================================================
