@@ -67,7 +67,6 @@ NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
      last_entry |-> LastOf(Log(n))]
 
-\* A real replica answers it once it leads. No step here needs that answer.
 BecomeLeaderMessage(n, term, ensemble) ==
     [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
 
@@ -125,6 +124,10 @@ HasEntryOfTerm(n) == LastOf(Log(n)).term = state[n].term
 (* x of an earlier term, whose client waits for the answer. Without a new  *)
 (* write, x would wait forever. The no-op is of its own term, and once a   *)
 (* majority has it, the quorum offset goes there, and past x.              *)
+(*                                                                         *)
+(* A real replica answers, also when it leads already, or can't lead the   *)
+(* term any more. The answer only tells ctl to stop calling, or to start   *)
+(* the next term. No step here needs it, so it isn't here.                 *)
 (***************************************************************************)
 HandleBecomeLeader(n) ==
     /\ state[n].role = "Fenced"
