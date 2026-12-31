@@ -1,4 +1,4 @@
------------------------------- MODULE MCLeader ------------------------------
+--------------------------- MODULE MCReplication ---------------------------
 (***************************************************************************)
 (* A leader and its followers, in one term, from the start. The model      *)
 (* plays the coordinator, and the clients: their writes are in the channel *)
@@ -35,7 +35,7 @@ LeaderSteps ==
 Next ==
     \/ HandleWrite(TheLeader)
     \/ LeaderSteps
-    \/ \E n \in DataServers : HandleAppend(n)
+    \/ \E follower \in Followers : HandleAppend(follower)
 
 SafetySpec == Init /\ [][Next]_vars
 

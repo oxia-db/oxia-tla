@@ -1,6 +1,6 @@
 ---- MODULE MutantLeaderStopsSending ----
 \* It stops sending an entry once every data server acknowledged it
-EXTENDS MCLeader
+EXTENDS MCReplication
 SendUnacknowledged(n, offset) ==
     /\ IsLeader(n)
     /\ offset \in 1..Len(Log(n))
