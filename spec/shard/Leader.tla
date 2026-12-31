@@ -97,13 +97,11 @@ HandleAck(n) ==
           /\ state' = [state EXCEPT ![n].quorum.acknowledged[m.sender] = Max(@, m.offset)])
     /\ UNCHANGED messages
 
-\* The leader, and those that it knows to have its log up to the offset
-KnownHolders(n, offset) ==
-    {n} \union {ds \in DataServers : state[n].quorum.acknowledged[ds] >= offset}
-
-\* A majority has the log of the leader up to the offset, as far as the leader knows
+\* A majority has the log of the leader up to the offset, as far as the leader knows: the
+\* leader itself, and those that acknowledged this offset or a later one
 MajorityHas(n, offset) ==
-    IsMajorityOfEach(KnownHolders(n, offset), state[n].quorum.ensembles)
+    LET holders == {n} \union {ds \in DataServers : state[n].quorum.acknowledged[ds] >= offset}
+    IN IsMajorityOfEach(holders, state[n].quorum.ensembles)
 
 (***************************************************************************)
 (* A majority isn't enough for an entry of an earlier term. It can still   *)

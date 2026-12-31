@@ -4,7 +4,7 @@ EXTENDS MCLeader
 SendUnacknowledged(n, offset) ==
     /\ IsLeader(n)
     /\ offset \in 1..Len(Log(n))
-    /\ KnownHolders(n, offset) # DataServers
+    /\ \E ds \in DataServers \ {n} : state[n].quorum.acknowledged[ds] < offset
     /\ Send(AppendMessage(state[n].term, Log(n), offset, QuorumOffset(n)))
     /\ UNCHANGED state
 ====
