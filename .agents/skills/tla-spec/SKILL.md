@@ -45,7 +45,7 @@ In a folder:
 - Check progress as well as safety: a specification that does nothing is safe.
 - Use symmetry only for safety, and only between values that are really interchangeable.
 - Keep a model small enough to finish. A passing check covers its bounds only: it is evidence, not a proof.
-- `just check` runs the quick models and every mutant, in less than 4 minutes of CPU time: run it while you work.
+- `just check` runs the quick models and every mutant, in about 5 minutes of CPU time: run it while you work.
   `just check-all` runs every model: run it before a pull request. A model that takes long says `Only in check-all` in
   the comment of its `.cfg`, which is how `just` finds it. Each module keeps a quick model.
 - A model that leaves out steps to have fewer states says why they can't break more than the others. Another model has
