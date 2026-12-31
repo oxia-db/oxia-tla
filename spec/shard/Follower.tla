@@ -21,32 +21,31 @@ EXTENDS Shard, UnreliableChannel
 
 Max(a, b) == IF a > b THEN a ELSE b
 
-\* The term of the entry at an offset; 0 is the offset before the first entry
+\* The term of the entry at an offset, and 0 before the first entry
 TermAt(log, offset) == IF offset = 0 THEN 0 ELSE log[offset].term
 
 (***************************************************************************)
-(* An Append has one entry of the leader, and the term of the entry before *)
-(* it. The offset shows a follower that it misses an entry before this     *)
-(* one, and the term that it has one of another leader in that place. By   *)
-(* LogsMatch, a follower that has the entry before has the leader's log up *)
-(* to it.                                                                  *)
+(* An Append has one entry of the leader, and names the one before it. Its *)
+(* offset shows a follower that it misses an entry, and its term that it   *)
+(* has one of another leader in that place. By LogsMatch, a follower that  *)
+(* has the entry before has the leader's log up to it.                     *)
 (*                                                                         *)
 (* A real leader also sends one without an entry, to tell only its commit  *)
 (* offset. Here it sends an entry again that the follower has.             *)
 (***************************************************************************)
 AppendMessage(term, log, offset, commit) ==
-    [type          |-> "Append",
-     term          |-> term,          \* the one that the shard of the leader is in
-     previous_term |-> TermAt(log, offset - 1),
-     entry         |-> log[offset],   \* its offset, its value, and the term that wrote it
-     commit        |-> commit]
+    [type     |-> "Append",
+     term     |-> term,         \* the one that the shard of the leader is in
+     previous |-> [term |-> TermAt(log, offset - 1), offset |-> offset - 1],
+     entry    |-> log[offset],  \* its offset, its value, and the term that wrote it
+     commit   |-> commit]
 
 \* The log of the sender is the leader's up to the offset
 AckMessage(n, offset) ==
     [type |-> "Ack", term |-> state[n].term, sender |-> n, offset |-> offset]
 
 FollowerMessages ==
-    [type: {"Append"}, term: Nat, previous_term: Nat, entry: Entry, commit: Nat]
+    [type: {"Append"}, term: Nat, previous: EntryId, entry: Entry, commit: Nat]
     \union
     [type: {"Ack"}, term: Nat, sender: DataServers, offset: Nat]
 
@@ -57,8 +56,8 @@ IsOfTerm(n, m) == m.term = state[n].term
 
 \* The follower has the entry that comes before the one of the message
 HasPrevious(log, m) ==
-    /\ Len(log) >= m.entry.offset - 1
-    /\ TermAt(log, m.entry.offset - 1) = m.previous_term
+    /\ Len(log) >= m.previous.offset
+    /\ TermAt(log, m.previous.offset) = m.previous.term
 
 \* The follower has a different entry in the place of the one of the message
 Conflicts(log, m) ==
@@ -69,7 +68,7 @@ Conflicts(log, m) ==
 \* An entry that it has already changes nothing. A longer log is no reason to
 \* cut: the message may be an old one, and the leader may count on what follows.
 LogAfter(log, m) ==
-    CASE Conflicts(log, m)         -> Append(SubSeq(log, 1, m.entry.offset - 1), m.entry)
+    CASE Conflicts(log, m)         -> Append(SubSeq(log, 1, m.previous.offset), m.entry)
       [] Len(log) < m.entry.offset -> Append(log, m.entry)
       [] OTHER                     -> log
 

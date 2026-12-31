@@ -35,6 +35,10 @@ VARIABLE state  \* [DataServers -> States]
 \* term of its own, the one that it is in now (States).
 Entry == [term: Nat, offset: Nat \ {0}, value: Values]
 
+\* The term and the offset name an entry. Offset 0 is before the first entry: offsets
+\* start at 1 here, and at 0 in the code.
+EntryId == [term: Nat, offset: Nat]
+
 \* What goes from one state to the next. The entries up to `commit` are known as
 \* committed.
 Storage == [log: Seq(Entry), commit: Nat]
