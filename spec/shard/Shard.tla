@@ -31,10 +31,18 @@ VARIABLE state  \* [DataServers -> States]
 (* The values of a role                                                    *)
 (***************************************************************************)
 
-Entry == [term: Nat, value: Values]
+\* The term is the one of the leader that wrote the entry, and it stays. The shard has a
+\* term of its own, the one that it is in now (States).
+Entry == [term: Nat, offset: Nat \ {0}, value: Values]
 
-\* What goes from one state to the next. The offset of an entry is its index in
-\* the log, and the entries up to `commit` are known as committed.
+\* The term and the offset name an entry
+EntryId == [term: Nat, offset: Nat]
+
+\* What comes before the first entry. Offsets start at 1 here, and at 0 in the code
+BeforeFirst == [term |-> 0, offset |-> 0]
+
+\* What goes from one state to the next. The entries up to `commit` are known as
+\* committed.
 Storage == [log: Seq(Entry), commit: Nat]
 
 EmptyStorage == [log |-> <<>>, commit |-> 0]
@@ -72,7 +80,8 @@ Lead(s, ensembles) ==
 
 -----------------------------------------------------------------------------
 
-Members == {n \in DataServers : state[n] # NotMember}
+\* The data servers that have a copy of the shard
+Replicas == {n \in DataServers : state[n] # NotMember}
 
 Log(n) == state[n].storage.log
 Commit(n) == state[n].storage.commit
@@ -84,12 +93,15 @@ Min(a, b) == IF a < b THEN a ELSE b
 
 StateOK == state \in [DataServers -> States]
 
+\* An entry is in the log at its offset, so a log has no gap
+EntriesInPlace == \A n \in Replicas : \A i \in 1..Len(Log(n)) : Log(n)[i].offset = i
+
 \* A data server has every entry that it knows as committed
-CommitWithinLog == \A n \in Members : Commit(n) <= Len(Log(n))
+CommitWithinLog == \A n \in Replicas : Commit(n) <= Len(Log(n))
 
 \* Two logs with the same term at an offset are the same up to it
 LogsMatch ==
-    \A a, b \in Members :
+    \A a, b \in Replicas :
         \A i \in 1..Min(Len(Log(a)), Len(Log(b))) :
             Log(a)[i].term = Log(b)[i].term =>
                 SubSeq(Log(a), 1, i) = SubSeq(Log(b), 1, i)
@@ -98,7 +110,7 @@ LogsMatch ==
 \* total order of a total order broadcast, where a data server delivers an entry
 \* once it knows it as committed. It holds for those that stop later too (uniform).
 CommittedAgree ==
-    \A a, b \in Members :
+    \A a, b \in Replicas :
         LET both == Min(Commit(a), Commit(b))
         IN SubSeq(Log(a), 1, both) = SubSeq(Log(b), 1, both)
 
