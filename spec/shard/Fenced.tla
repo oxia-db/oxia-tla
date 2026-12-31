@@ -46,8 +46,8 @@
 (*   - it chooses from the answers of a majority, by the best last entry;  *)
 (*   - it names one leader for a term, and gives it the ensemble.          *)
 (*                                                                         *)
-(* Not here: ctl itself (spec/ctl). The models play it. Nor how a replica  *)
-(* is created: those of a new shard are, in term 0 and with an empty log.  *)
+(* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
+(* replica takes the place of a lost one.                                  *)
 (*                                                                         *)
 (* System model: asynchronous, and replicas crash and recover, any number  *)
 (* of them and at any time. One that loses its disk takes no step any      *)
@@ -79,15 +79,9 @@ FencedMessages ==
 
 -----------------------------------------------------------------------------
 
-\* The term of the message is newer, or the replica is fenced in it: as far as it knows,
-\* that term has no leader yet
-CanJoinTerm(n, m) ==
-    \/ m.term > state[n].term
-    \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
-
 (***************************************************************************)
 (* A replica is fenced in any role, also when it leads. It answers a copy  *)
-(* of the call again.                                                      *)
+(* of the call again, as long as it is still fenced in that term.          *)
 (*                                                                         *)
 (* One that has no storage yet makes an empty one, and answers too. So a   *)
 (* new shard needs nothing else to start. It is safe only as a lost disk   *)
@@ -99,14 +93,20 @@ HandleNewTerm(n) ==
     Receive(LAMBDA m :
         /\ m.type = "NewTerm"
         /\ m.receiver = n
-        /\ CanJoinTerm(n, m)
+        /\ \/ m.term > state[n].term
+           \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
         /\ state' = [state EXCEPT ![n] = Fence(@, m.term)]
         /\ Send(NewTermResponseMessage(n, m.term)))
 
 (***************************************************************************)
-(* A replica never leads a term twice. A leader starts with an entry of    *)
-(* its term, and has it on disk before it sends anything. So one whose     *)
-(* last entry is of the term may have led it, and doesn't lead it again.   *)
+(* A leader starts with a no-op, an entry that no client wrote. Its quorum *)
+(* offset only goes to an entry of its own term (IsOfOwnTerm). Say it has  *)
+(* x of an earlier term, whose client waits for the answer. Without a new  *)
+(* write, x would wait forever. The no-op is of its own term, and once a   *)
+(* majority has it, the quorum offset goes there, and past x.              *)
+(*                                                                         *)
+(* A replica never leads a term twice. Its no-op is on disk before it      *)
+(* sends anything, so one whose last entry is of the term may have led it. *)
 (* Say it could lead term 2 again:                                         *)
 (*                                                                         *)
 (*   r1 leads term 2 and sends x, at offset 2, to r2, which has it         *)
@@ -116,15 +116,6 @@ HandleNewTerm(n) ==
 (*                                                                         *)
 (* Now x and y have the same term and offset, and nobody sees that they    *)
 (* differ: the Ack of r2 for x counts for y.                               *)
-(***************************************************************************)
-HasEntryOfTerm(n) == LastOf(Log(n)).term = state[n].term
-
-(***************************************************************************)
-(* A leader starts with a no-op, an entry that no client wrote. Its quorum *)
-(* offset only goes to an entry of its own term (IsOfOwnTerm). Say it has  *)
-(* x of an earlier term, whose client waits for the answer. Without a new  *)
-(* write, x would wait forever. The no-op is of its own term, and once a   *)
-(* majority has it, the quorum offset goes there, and past x.              *)
 (*                                                                         *)
 (* A real replica answers, also when it leads already, or can't lead the   *)
 (* term any more. The answer only tells ctl to stop calling, or to start   *)
@@ -136,7 +127,7 @@ HandleBecomeLeader(n) ==
           /\ m.type = "BecomeLeader"
           /\ m.receiver = n
           /\ IsSameTerm(n, m)
-          /\ ~HasEntryOfTerm(n)
+          /\ LastOf(Log(n)).term < state[n].term
           /\ state' = [state EXCEPT ![n] = Lead(WithEntry(@, NoOp), {m.ensemble})])
     /\ UNCHANGED messages
 
@@ -159,7 +150,8 @@ HandleBecomeLeader(n) ==
 HandleNewLeader(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "Append"
-          /\ CanJoinTerm(n, m)
+          /\ \/ m.term > state[n].term
+             \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
           /\ state' = [state EXCEPT ![n] = Follow(Fence(@, m.term))])
     /\ UNCHANGED messages
 

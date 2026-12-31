@@ -5,7 +5,8 @@ AnswerAsLeader(n) ==
     Receive(LAMBDA m :
         /\ m.type = "NewTerm"
         /\ m.receiver = n
-        /\ CanJoinTerm(n, m)
+        /\ \/ m.term > state[n].term
+           \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
         /\ IF IsLeader(n)
            THEN UNCHANGED state
            ELSE state' = [state EXCEPT ![n] = Fence(@, m.term)]
