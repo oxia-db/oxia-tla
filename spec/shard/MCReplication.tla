@@ -9,7 +9,7 @@ EXTENDS Leader
 CONSTANTS
     TheLeader,  \* the leader of the only term
     Ensembles,  \* its ensemble, or two while its members change
-    Healthy     \* the data servers that keep running. Any other may stop at any time
+    Healthy     \* the replicas that keep running. Any other may stop at any time
 
 ASSUME
     \A ensemble \in Ensembles : TheLeader \in ensemble /\ IsMajority(Healthy, ensemble)
@@ -17,7 +17,7 @@ ASSUME
 vars == <<state, messages>>
 
 Init ==
-    /\ state = [n \in DataServers |->
+    /\ state = [n \in Replicas |->
                    LET fenced == Fence(NotMember, 1)
                    IN IF n = TheLeader THEN Lead(fenced, Ensembles) ELSE Follow(fenced)]
     /\ messages = {WriteMessage(value) : value \in Values}
@@ -40,7 +40,7 @@ Next ==
 SafetySpec == Init /\ [][Next]_vars
 
 (***************************************************************************)
-(* The healthy data servers keep taking steps, while one of them changes   *)
+(* The healthy replicas keep taking steps, while one of them changes       *)
 (* something. One condition for all of them is enough: each step adds a    *)
 (* message, or takes a log or an offset further, and there is an end to    *)
 (* that, so no step can hold back another forever. HandleWrite isn't among *)
@@ -61,7 +61,7 @@ WritesAreAnswered ==
         (Len(Log(TheLeader)) >= offset) ~>
             (\E m \in messages : m.type = "WriteResponse" /\ m.offset = offset)
 
-\* The healthy data servers get the quorum offset of the leader, also when no write
+\* The healthy replicas get the quorum offset of the leader, also when no write
 \* follows. With WritesAreAnswered, this is the termination of the broadcast.
 QuorumOffsetIsLearned ==
     \A offset \in Offsets :

@@ -27,7 +27,7 @@ Init ==
     /\ \E log \in {LeaderLog, OldLeaderLog} : \E length \in 0..Len(log) :
           \E quorum_offset \in 0..Min(length, Len(LeaderLog)) :
              /\ SubSeq(log, 1, quorum_offset) = SubSeq(LeaderLog, 1, quorum_offset)
-             /\ state = [n \in DataServers |->
+             /\ state = [n \in Replicas |->
                             Follow([Fence(NotMember, 2) EXCEPT
                                        !.storage = [log           |-> SubSeq(log, 1, length),
                                                     quorum_offset |-> quorum_offset]])]

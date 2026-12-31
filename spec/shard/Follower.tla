@@ -52,7 +52,7 @@ FollowerMessages ==
     [type: {"Append"}, term: Nat, previous: EntryId, entry: Entry,
      quorum_offset: Nat]
     \union
-    [type: {"Ack"}, term: Nat, sender: DataServers, offset: Nat]
+    [type: {"Ack"}, term: Nat, sender: Replicas, offset: Nat]
 
 -----------------------------------------------------------------------------
 
@@ -85,7 +85,7 @@ UpdatedStorage(storage, m) ==
     [log           |-> UpdatedLog(storage.log, m),
      quorum_offset |-> UpdatedQuorumOffset(storage.quorum_offset, m)]
 
-Followers == {n \in DataServers : state[n].role = "Follower"}
+Followers == {n \in Replicas : state[n].role = "Follower"}
 
 (***************************************************************************)
 (* A follower without the entry before does nothing here. A real one       *)
@@ -105,7 +105,7 @@ HandleAppend(n) ==
 -----------------------------------------------------------------------------
 (* What must always hold *)
 
-\* A data server never takes back an entry up to its quorum offset, so it never cuts
+\* A replica never takes back an entry up to its quorum offset, so it never cuts
 \* there. A real one that would have to stops and reports it: the protocol is broken.
 QuorumEntriesAreKept ==
     [][\A n \in Replicas :
