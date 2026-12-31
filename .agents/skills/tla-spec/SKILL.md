@@ -19,8 +19,8 @@ In a folder:
 - `<Module>.tla`: the actions and the invariants of one concern, e.g. `Leader.tla`.
 - `Replica.tla`, `Client.tla`, `Ctl.tla`: the modules of the folder combined. This is the check that counts: modules
   that are right alone can break together.
-- `MC<Module><Case>.tla` and `.cfg`: a model with bounds. It must pass. One that runs several modules is named after
-  what it shows, e.g. `MCReplication`.
+- `models/MC<Module><Case>.tla` and `.cfg`: a model with bounds. It must pass. One that runs several modules is named
+  after what it shows, e.g. `MCReplication`.
 - `mutants/Mutant<Module><Mistake>.tla` and `.cfg`: a specification broken on purpose. It must be caught.
 
 ## Modules
