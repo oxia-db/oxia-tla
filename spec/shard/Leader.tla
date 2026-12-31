@@ -8,7 +8,7 @@
 (*     |                 |----- Append ------>| appends it                 *)
 (*     |                 |<------ Ack --------|                            *)
 (*     |                 | a majority has it                               *)
-(*     |<-WriteResponse-|                    |                            *)
+(*     |<--WriteResponse-|                    |                            *)
 (*     |                 |----- Append ------>| learns that a majority has *)
 (*     |                 |                    | it: the quorum offset      *)
 (*                                                                         *)
