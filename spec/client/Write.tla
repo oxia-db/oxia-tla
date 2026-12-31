@@ -26,12 +26,12 @@ ASSUME
     /\ Writes \in Seq(Values)
     /\ \A i, j \in DOMAIN Writes : Writes[i] = Writes[j] => i = j
 
-\* The offsets in the answers to a write. Empty until it is answered
-AnsweredOffsets(i) ==
+\* The offsets in the WriteResponses to a write. Empty until it is answered
+ResponseOffsets(i) ==
     {m.offset : m \in {m \in messages : m.type = "WriteResponse" /\ m.value = Writes[i]}}
 
 SendWrite(i) ==
-    /\ \A before \in 1..(i - 1) : AnsweredOffsets(before) # {}
+    /\ \A before \in 1..(i - 1) : ResponseOffsets(before) # {}
     /\ Send(WriteMessage(Writes[i]))
     /\ UNCHANGED state
 
@@ -40,11 +40,11 @@ SendWrite(i) ==
 
 \* Every answer to a write names the same offset, whichever leader gives it
 OneOffsetPerWrite ==
-    \A i \in DOMAIN Writes : \A a, b \in AnsweredOffsets(i) : a = b
+    \A i \in DOMAIN Writes : \A a, b \in ResponseOffsets(i) : a = b
 
 \* A write that was answered before another one was sent has the lower offset
 WritesInOrder ==
     \A i, j \in DOMAIN Writes :
-        i < j => \A a \in AnsweredOffsets(i), b \in AnsweredOffsets(j) : a < b
+        i < j => \A a \in ResponseOffsets(i), b \in ResponseOffsets(j) : a < b
 
 =============================================================================
