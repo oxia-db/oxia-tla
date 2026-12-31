@@ -1,7 +1,7 @@
 ------------------------- MODULE UnreliableChannel -------------------------
 (***************************************************************************)
-(* The channel between the replicas, the coordinator and the clients: the  *)
-(* set of every message ever sent. Nothing is removed from it.             *)
+(* The channel between the replicas, ctl and the clients: the set of every *)
+(* message ever sent. Nothing is removed from it.                          *)
 (*                                                                         *)
 (* No action loses a message, and nothing is lost at random. Nothing       *)
 (* forces a receiver to take a message, and a replica only sees what it    *)

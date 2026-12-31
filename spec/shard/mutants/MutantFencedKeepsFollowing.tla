@@ -1,0 +1,13 @@
+---- MODULE MutantFencedKeepsFollowing ----
+\* A follower answers a NewTerm, but goes on in its earlier term
+EXTENDS MCFencedEager
+AnswerAsFollower(n) ==
+    Receive(LAMBDA m :
+        /\ m.type = "NewTerm"
+        /\ m.receiver = n
+        /\ CanJoinTerm(n, m)
+        /\ IF state[n].role = "Follower"
+           THEN UNCHANGED state
+           ELSE state' = [state EXCEPT ![n] = Fence(@, m.term)]
+        /\ Send(NewTermResponseMessage(n, m.term)))
+====

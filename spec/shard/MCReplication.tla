@@ -1,8 +1,8 @@
 --------------------------- MODULE MCReplication ---------------------------
 (***************************************************************************)
 (* A leader and its followers, in one term, from the start. The model      *)
-(* plays the coordinator, and the clients: their writes are in the channel *)
-(* from the start, and a write that isn't sent is one that isn't taken.    *)
+(* plays ctl, and the clients: their writes are in the channel from the    *)
+(* start, and a write that isn't sent is one that isn't taken.             *)
 (***************************************************************************)
 EXTENDS Leader
 

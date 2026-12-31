@@ -20,7 +20,7 @@
 (*                                                                         *)
 (* System model: replicas crash and recover. One comes back fenced,        *)
 (* with what is on disk: its term and its log. It may have an older        *)
-(* quorum offset, and learns it again. The crash itself isn't here.        *)
+(* quorum offset, and learns it again. The crash itself is in Fenced.      *)
 (***************************************************************************)
 EXTENDS Integers, Sequences
 
@@ -35,9 +35,14 @@ VARIABLE state  \* [Replicas -> States]
 (* The values of a role                                                    *)
 (***************************************************************************)
 
+\* The value of the entry that starts a term (Fenced). No client wrote it
+NoOp == "NoOp"
+
+ASSUME NoOp \notin Values
+
 \* The term is the one of the leader that wrote the entry, and it stays. The shard has a
 \* term of its own, the one that it is in now (States).
-Entry == [term: Nat, offset: Nat \ {0}, value: Values]
+Entry == [term: Nat, offset: Nat \ {0}, value: Values \union {NoOp}]
 
 \* The term and the offset name an entry
 EntryId == [term: Nat, offset: Nat]
@@ -59,9 +64,10 @@ BeforeFirst == [term |-> 0, offset |-> 0]
 (*                 |     quorum_offset                                     *)
 (*                 commit_offset                                           *)
 (*                                                                         *)
-(* Only the quorum offset is a value here. All of the log is on disk, so   *)
-(* the durable offset is its length. The database follows from the log up  *)
-(* to the quorum offset, sooner or later, so it would only add states.     *)
+(* Only the quorum offset is a value here. The durable offset is the       *)
+(* length of the log. Only that of a leader can be lower, which counts     *)
+(* when it crashes (Fenced). The database follows from the log up to the   *)
+(* quorum offset, sooner or later, so it would only add states.            *)
 (***************************************************************************)
 Storage == [log: Seq(Entry), quorum_offset: Nat]
 

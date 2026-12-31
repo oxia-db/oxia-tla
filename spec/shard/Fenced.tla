@@ -1,0 +1,219 @@
+------------------------------- MODULE Fenced -------------------------------
+(***************************************************************************)
+(* How a replica goes to a newer term: ctl fences it, and then it leads    *)
+(* that term, or follows the leader of it. ctl, the control plane of Oxia, *)
+(* decides who leads.                                                      *)
+(*                                                                         *)
+(*   ctl                                 replica                           *)
+(*     |------- NewTerm(term) --------->| stops what it did: fenced        *)
+(*     |<------ NewTermResponse --------| says what its last entry is      *)
+(*     | has the answers of a majority, |                                  *)
+(*     | and takes the best last entry  |                                  *)
+(*     |------ BecomeLeader(term) ----->| appends a no-op, and leads       *)
+(*                                                                         *)
+(*   leader                              replica                           *)
+(*     |------- Append(term) ---------->| follows the leader of the term   *)
+(*                                                                         *)
+(* The new leader has to have each entry up to the quorum offset of any    *)
+(* leader before it: they are never lost. Two rules give that.             *)
+(*                                                                         *)
+(* A MAJORITY OF ANSWERS IS ENOUGH. A majority has such an entry, and any  *)
+(* two majorities share a replica, so one that answered has it. Say r1     *)
+(* leads term 1, and r2 has its entry x too. r2 and r3 answer the NewTerm  *)
+(* of term 2: r2 has x. r1 may still lead term 1 and append y, but r2 and  *)
+(* r3 are fenced and don't take it. So no majority gets an entry that the  *)
+(* answers don't show.                                                     *)
+(*                                                                         *)
+(* THE BEST LAST ENTRY WINS: the one of the newest term, and of those the  *)
+(* one with the highest offset. Say these are the terms of the entries:    *)
+(*                                                                         *)
+(*   offset  1  2  3                                                       *)
+(*   r1      1  1  1   led term 1. No other got its entries 2 and 3        *)
+(*   r2      1  2      leads term 2, elected with r3                       *)
+(*   r3      1  2                                                          *)
+(*                                                                         *)
+(* A majority has the entry of term 2. r1 has the longest log, but not     *)
+(* that entry: an offset says nothing between two terms. A last entry of   *)
+(* term 2 says that the log is the one of the leader of term 2 so far      *)
+(* (LogsMatch), and that leader had all that must not be lost. In the same *)
+(* term, the longer log has all that the shorter one has.                  *)
+(*                                                                         *)
+(* This is what ctl has to do:                                             *)
+(*                                                                         *)
+(*   - it uses a term for one election only, and a newer one each time;    *)
+(*   - it calls each replica of the ensemble by name, and counts only      *)
+(*     their answers, and only those for this term;                        *)
+(*   - it chooses from the answers of a majority, by the best last entry;  *)
+(*   - it names one leader for a term, and gives it the ensemble.          *)
+(*                                                                         *)
+(* Not here: ctl itself (spec/ctl). The models play it. Nor how a replica  *)
+(* is created: those of a new shard are, in term 0 and with an empty log.  *)
+(*                                                                         *)
+(* System model: asynchronous, and replicas crash and recover, any number  *)
+(* of them and at any time. One that loses its disk takes no step any      *)
+(* more. Progress needs a fair receive, and a last term whose leader keeps *)
+(* running, with a majority.                                               *)
+(***************************************************************************)
+EXTENDS Leader
+
+NewTermMessage(n, term) == [type |-> "NewTerm", term |-> term, receiver |-> n]
+
+\* The last entry is the one before the next. BeforeFirst for an empty log
+LastEntryId(log) == PreviousOf(log, Len(log) + 1)
+
+\* The answer to a NewTerm: the replica is fenced in the term. A real one syncs its log
+\* first, so a crash can't take the entry back.
+NewTermResponseMessage(n, term) ==
+    [type |-> "NewTermResponse", term |-> term, sender |-> n,
+     last_entry |-> LastEntryId(Log(n))]
+
+\* A real replica answers it once it leads. No step here needs that answer.
+BecomeLeaderMessage(n, term, ensemble) ==
+    [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
+
+FencedMessages ==
+    [type: {"NewTerm"}, term: Nat, receiver: Replicas]
+    \union
+    [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId]
+    \union
+    [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas]
+
+-----------------------------------------------------------------------------
+
+\* The term of the message is newer, or the replica is fenced in it: as far as it knows,
+\* that term has no leader yet. One that isn't created is in no term, and joins none.
+CanJoinTerm(n, m) ==
+    /\ state[n] # NotMember
+    /\ \/ m.term > state[n].term
+       \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
+
+(***************************************************************************)
+(* A replica is fenced in any role, also when it leads. It answers a copy  *)
+(* of the call again.                                                      *)
+(*                                                                         *)
+(* One that isn't created doesn't answer. Say r1 and r2 have x, r2 loses   *)
+(* its disk, and a new replica takes its place. If the new one answered,   *)
+(* with an empty log, it and r3 would be a majority without x.             *)
+(***************************************************************************)
+HandleNewTerm(n) ==
+    Receive(LAMBDA m :
+        /\ m.type = "NewTerm"
+        /\ m.receiver = n
+        /\ CanJoinTerm(n, m)
+        /\ state' = [state EXCEPT ![n] = Fence(@, m.term)]
+        /\ Send(NewTermResponseMessage(n, m.term)))
+
+(***************************************************************************)
+(* A replica never leads a term twice. Its log shows whether it did: a     *)
+(* leader starts with an entry of its term, and has it on disk before it   *)
+(* sends anything. Say it could lead term 2 again:                         *)
+(*                                                                         *)
+(*   r1 leads term 2 and sends x, at offset 2, to r2, which has it         *)
+(*   r1 crashes before its own disk has x, and restarts without it         *)
+(*   r1 gets a copy of BecomeLeader(2), and leads again                    *)
+(*   r1 appends y at offset 2, also of term 2                              *)
+(*                                                                         *)
+(* Now x and y have the same term and offset, and nobody sees that they    *)
+(* differ: the Ack of r2 for x counts for y.                               *)
+(***************************************************************************)
+HasLed(n) == LastEntryId(Log(n)).term = state[n].term
+
+(***************************************************************************)
+(* A leader starts with a no-op, an entry that no client wrote. Its quorum *)
+(* offset only goes to an entry of its own term (IsOfOwnTerm). Say it has  *)
+(* x of an earlier term, whose client waits for the answer. Without a new  *)
+(* write, x would wait forever. The no-op is of its own term, and once a   *)
+(* majority has it, the quorum offset goes there, and past x.              *)
+(***************************************************************************)
+HandleBecomeLeader(n) ==
+    /\ state[n].role = "Fenced"
+    /\ Receive(LAMBDA m :
+          /\ m.type = "BecomeLeader"
+          /\ m.receiver = n
+          /\ IsSameTerm(n, m)
+          /\ ~HasLed(n)
+          /\ state' = [state EXCEPT ![n] = Lead(WithEntry(@, NoOp), {m.ensemble})])
+    /\ UNCHANGED messages
+
+(***************************************************************************)
+(* An Append of a leader that the replica doesn't follow yet. Only the     *)
+(* leader of a term sends one of that term, so the replica follows it,     *)
+(* also when it led an earlier term itself.                                *)
+(*                                                                         *)
+(* This is how one that was away joins. Say r1 and r2 elect r1 in term 2,  *)
+(* while r3 is down. r3 comes back in term 1, and gets an Append of term   *)
+(* 2: it goes to term 2, and no NewTerm is needed. It keeps its log. What  *)
+(* the leader doesn't have goes away later (HandleAppend).                 *)
+(*                                                                         *)
+(* This step takes only the term from the message. HandleAppend takes the  *)
+(* entry, as a step of its own: the entry before it may still be missing.  *)
+(*                                                                         *)
+(* A leader that restarted may take an Append that it sent itself. A real  *)
+(* one doesn't send to itself. It is then a follower without a leader.     *)
+(***************************************************************************)
+HandleAppendOfNewLeader(n) ==
+    /\ Receive(LAMBDA m :
+          /\ m.type = "Append"
+          /\ CanJoinTerm(n, m)
+          /\ state' = [state EXCEPT ![n] = Follow(Fence(@, m.term))])
+    /\ UNCHANGED messages
+
+(***************************************************************************)
+(* What the durable offset can be when a replica crashes. A follower       *)
+(* acknowledges only what is on its disk, so that is all of its log.       *)
+(*                                                                         *)
+(* A leader sends an entry while its own disk still syncs it. It has the   *)
+(* no-op on disk before it sends anything, and counts itself for an entry  *)
+(* only once it is on its disk. So it can lose entries, but only of its    *)
+(* own term, after the no-op and after the quorum offset.                  *)
+(***************************************************************************)
+DurableOffsets(n) ==
+    IF IsLeader(n)
+    THEN {offset \in 1..Len(Log(n)) :
+             Log(n)[offset].term = state[n].term /\ offset >= QuorumOffset(n)}
+    ELSE {Len(Log(n))}
+
+(***************************************************************************)
+(* A replica that restarts is fenced in its term. Its quorum offset isn't  *)
+(* on disk. A real one starts from its commit offset, as the database is   *)
+(* what it still knows. That isn't a value here, so it starts from any     *)
+(* offset up to the one that it had.                                       *)
+(*                                                                         *)
+(* A leader may also stop without a crash, e.g. when it can't reach a      *)
+(* majority. It is then as after a restart that lost nothing.              *)
+(***************************************************************************)
+Restart(n) ==
+    /\ state[n] # NotMember
+    /\ \E durable_offset \in DurableOffsets(n), quorum_offset \in 0..QuorumOffset(n) :
+          state' = [state EXCEPT ![n] =
+                       [Fence(@, @.term) EXCEPT
+                           !.storage.log = SubSeq(@, 1, durable_offset),
+                           !.storage.quorum_offset = quorum_offset]]
+    /\ UNCHANGED messages
+
+-----------------------------------------------------------------------------
+(* What must always hold *)
+
+\* A term has no second leader after the first either: a leader may go on for as long as
+\* it likes, so TLC would also find the two at the same time
+OneLeaderPerTerm ==
+    \A a, b \in Leaders : state[a].term = state[b].term => a = b
+
+\* Each entry that a leader sent as one up to its quorum offset, with the term of that
+\* leader. The channel keeps them, also when every replica has an older quorum offset
+\* after a restart.
+QuorumEntries ==
+    {[term |-> m.term, entry |-> m.entry] :
+        m \in {m \in messages : m.type = "Append" /\ m.entry.offset <= m.quorum_offset}}
+
+\* A leader has all that any leader so far had up to its quorum offset. So no entry there
+\* is lost or changed, whichever replica leads.
+LeaderHasQuorumEntries ==
+    \A n \in Leaders : \A q \in QuorumEntries :
+        q.term <= state[n].term =>
+            /\ q.entry.offset <= Len(Log(n))
+            /\ Log(n)[q.entry.offset] = q.entry
+
+TermOnlyGrows == [][\A n \in Replicas : state[n]'.term >= state[n].term]_state
+
+=============================================================================

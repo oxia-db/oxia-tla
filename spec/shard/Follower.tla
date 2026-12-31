@@ -12,7 +12,7 @@
 (* doesn't have. They go away here, once an entry of the leader differs.   *)
 (* No message only cuts a log.                                             *)
 (*                                                                         *)
-(* Not here: how it joins a newer term.                                    *)
+(* Not here: how it joins a newer term (Fenced).                           *)
 (*                                                                         *)
 (* System model: asynchronous, so a message or a step can take any time.   *)
 (* Progress needs a fair receive, and a leader that keeps running.         *)
@@ -107,9 +107,10 @@ HandleAppend(n) ==
 
 \* A replica never takes back an entry up to its quorum offset, so it never cuts
 \* there. A real one that would have to stops and reports it: the protocol is broken.
+\* The quorum offset itself can only go back in a restart, which fences (Fenced).
 QuorumEntriesAreKept ==
     [][\A n \in Replicas :
-         /\ QuorumOffset(n)' >= QuorumOffset(n)
+         /\ QuorumOffset(n)' >= QuorumOffset(n) \/ state[n]'.role = "Fenced"
          /\ Len(Log(n)') >= QuorumOffset(n)
          /\ SubSeq(Log(n)', 1, QuorumOffset(n)) = SubSeq(Log(n), 1, QuorumOffset(n))]_state
 

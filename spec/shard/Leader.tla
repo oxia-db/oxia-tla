@@ -12,8 +12,8 @@
 (*     |                 |----- Append ------>| learns that a majority has *)
 (*     |                 |                    | it: the quorum offset      *)
 (*                                                                         *)
-(* Not here: how a replica becomes the leader, and whether what the        *)
-(* clients see is linear (spec/client).                                    *)
+(* Not here: how a replica becomes the leader (Fenced), and whether what   *)
+(* the clients see is linear (spec/client).                                *)
 (*                                                                         *)
 (* System model: asynchronous, so a message or a step can take any time.   *)
 (* Safety holds with any number of replicas that stop. Progress needs      *)
@@ -38,10 +38,10 @@ LeaderMessages ==
     [type: {"WriteResponse"}, value: Values, offset: Nat \ {0}]
 
 (***************************************************************************)
-(* The ensemble is the replicas that count for a majority. The coordinator *)
-(* decides it, and gives it to the leader. Any two majorities of it share  *)
-(* a replica: with {r1, r2, r3}, what r1 and r2 have is known to one of    *)
-(* any two that elect the next leader.                                     *)
+(* The ensemble is the replicas that count for a majority. ctl decides it, *)
+(* and gives it to the leader. Any two majorities of it share a replica:   *)
+(* with {r1, r2, r3}, what r1 and r2 have is known to one of any two that  *)
+(* elect the next leader.                                                  *)
 (*                                                                         *)
 (* A leader has two ensembles while the members change, and then needs a   *)
 (* majority of each.                                                       *)
@@ -55,6 +55,11 @@ IsMajorityOfEach(replicas, ensembles) ==
 -----------------------------------------------------------------------------
 
 IsLeader(n) == state[n].role = "Leader"
+
+\* The state with one more entry in its log, at the end and of its term
+WithEntry(s, value) ==
+    [s EXCEPT !.storage.log =
+        Append(@, [term |-> s.term, offset |-> Len(@) + 1, value |-> value])]
 
 \* The log has an entry for the write of the message already
 HasWrite(log, m) == \E i \in 1..Len(log) : log[i].value = m.value
@@ -70,10 +75,7 @@ HandleWrite(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "Write"
           /\ ~HasWrite(Log(n), m)
-          /\ state' = [state EXCEPT ![n].storage.log =
-                          Append(@, [term   |-> state[n].term,
-                                     offset |-> Len(@) + 1,
-                                     value  |-> m.value])])
+          /\ state' = [state EXCEPT ![n] = WithEntry(@, m.value)])
     /\ UNCHANGED messages
 
 (***************************************************************************)
@@ -131,10 +133,11 @@ AdvanceQuorumOffset(n, offset) ==
 
 \* A write is answered once its entry can't be lost: up to the quorum offset. It may be an
 \* entry of an earlier term too. The leader doesn't know whether it was answered, and the
-\* client may have sent the Write again.
+\* client may have sent the Write again. No client waits for a no-op.
 Answer(n, offset) ==
     /\ IsLeader(n)
     /\ offset \in 1..QuorumOffset(n)
+    /\ Log(n)[offset].value # NoOp
     /\ Send(WriteResponseMessage(Log(n)[offset]))
     /\ UNCHANGED state
 
@@ -153,10 +156,10 @@ AcknowledgedIsHeld ==
                /\ SubSeq(Log(follower), 1, offset) = SubSeq(Log(n), 1, offset)
 
 \* No log has a write twice, also past the quorum offset. This gives the integrity of the
-\* broadcast: a replica delivers a value once at most.
+\* broadcast: a replica delivers a value once at most. Each term has its own no-op.
 AppendedOnce ==
     \A n \in Replicas : \A i, j \in 1..Len(Log(n)) :
-        Log(n)[i].value = Log(n)[j].value => i = j
+        Log(n)[i].value = Log(n)[j].value /\ Log(n)[i].value # NoOp => i = j
 
 \* The replicas that have the entry, whether the leader knows it or not
 Holders(entry) ==
@@ -167,7 +170,7 @@ QuorumEntriesAreOnMajority ==
     \A n \in Leaders : \A i \in 1..QuorumOffset(n) :
         IsMajorityOfEach(Holders(Log(n)[i]), state[n].quorum.ensembles)
 
-\* A majority has each write that was answered, at the offset of the answer. The data
+\* A majority has each write that was answered, at the offset of the answer. The
 \* replicas that have it may have an older quorum offset.
 AnsweredIsOnMajority ==
     \A m \in messages : m.type = "WriteResponse" =>
