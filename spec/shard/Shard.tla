@@ -4,13 +4,13 @@
 (* becomes another.                                                        *)
 (*                                                                         *)
 (* A replica is a copy of the shard, on a data server of its own. If that  *)
-(* data server loses its disk, the replica is gone for good, and a new one *)
-(* takes its place.                                                        *)
+(* data server loses its disk, the replica is gone for good. A new one     *)
+(* takes its place, under a new name: nobody takes it for the old one.     *)
 (*                                                                         *)
 (* A replica has one state. Each state is a role with its own values, as   *)
 (* in the code (oxia-ds-shard, src/state):                                 *)
 (*                                                                         *)
-(*   NotMember  it is not created yet                                      *)
+(*   NotMember  it has no storage yet                                      *)
 (*   Fenced     its term has no leader yet, as far as it knows             *)
 (*   Follower   it takes the entries of the leader of its term             *)
 (*   Leader     it leads its term, and has a quorum                        *)
@@ -25,7 +25,7 @@
 EXTENDS Integers, Sequences
 
 CONSTANTS
-    Replicas,   \* also those that are not created yet
+    Replicas,   \* also those that have no storage yet
     Values      \* what the clients write. Each value is sent as one write, so it
                 \* stands for the ID that a real write has beside its value
 
@@ -77,9 +77,10 @@ EmptyStorage == [log |-> <<>>, quorum_offset |-> 0]
 \* or two of them, and the last offset that each replica acknowledged
 Quorum == [ensembles: SUBSET SUBSET Replicas, acknowledged: [Replicas -> Nat]]
 
-NotMember == [role |-> "NotMember"]
+\* It has no storage, and is before the first term, which is 1
+NotMember == [role |-> "NotMember", term |-> 0]
 
-\* A replica that isn't created yet has nothing
+\* One without a storage starts with an empty one
 StorageOf(s) == IF s = NotMember THEN EmptyStorage ELSE s.storage
 
 States ==

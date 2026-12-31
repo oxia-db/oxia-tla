@@ -16,7 +16,7 @@ VARIABLE record \* what ctl stored: the term, and the leader that it named for i
 vars == <<state, messages, record>>
 
 Init ==
-    /\ state = [n \in Replicas |-> Fence(NotMember, 0)]
+    /\ state = [n \in Replicas |-> NotMember]
     /\ messages = {WriteMessage(value) : value \in Values}
     /\ record = [term |-> 0, leader |-> NoLeader]
 
@@ -85,9 +85,9 @@ MessagesOK == messages \subseteq FollowerMessages \union LeaderMessages \union F
 \* A replica can still take the message, or an invariant looks at it
 IsUseful(m) ==
     CASE m.type = "Append" ->
-            \E n \in Replicas : state[n] # NotMember /\ state[n].term <= m.term
+            \E n \in Replicas : state[n].term <= m.term
       [] m.type \in {"NewTerm", "BecomeLeader"} ->
-            state[m.receiver] # NotMember /\ state[m.receiver].term <= m.term
+            state[m.receiver].term <= m.term
       [] m.type = "Ack" ->
             \E n \in Leaders : /\ IsSameTerm(n, m)
                                /\ state[n].quorum.acknowledged[m.sender] < m.offset

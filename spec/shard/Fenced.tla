@@ -80,19 +80,20 @@ FencedMessages ==
 -----------------------------------------------------------------------------
 
 \* The term of the message is newer, or the replica is fenced in it: as far as it knows,
-\* that term has no leader yet. One that isn't created is in no term, and joins none.
+\* that term has no leader yet
 CanJoinTerm(n, m) ==
-    /\ state[n] # NotMember
-    /\ \/ m.term > state[n].term
-       \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
+    \/ m.term > state[n].term
+    \/ IsSameTerm(n, m) /\ state[n].role = "Fenced"
 
 (***************************************************************************)
 (* A replica is fenced in any role, also when it leads. It answers a copy  *)
 (* of the call again.                                                      *)
 (*                                                                         *)
-(* One that isn't created doesn't answer. Say r1 and r2 have x, r2 loses   *)
-(* its disk, and a new replica takes its place. If the new one answered,   *)
-(* with an empty log, it and r3 would be a majority without x.             *)
+(* One that has no storage yet makes an empty one, and answers too. So a   *)
+(* new shard needs nothing else to start. It is safe only as a lost disk   *)
+(* is a lost replica. Say r1 and r2 have x, and r2 loses its disk. If it   *)
+(* came back as r2, with an empty log, it and r3 would be a majority       *)
+(* without x.                                                              *)
 (***************************************************************************)
 HandleNewTerm(n) ==
     Receive(LAMBDA m :
