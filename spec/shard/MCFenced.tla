@@ -85,7 +85,7 @@ MessagesOK == messages \subseteq FollowerMessages \union LeaderMessages \union F
 (* Fewer states                                                            *)
 
 \* A replica can still take the message, or an invariant looks at it
-IsUseful(m) ==
+IsStillNeeded(m) ==
     CASE m.type = "Append" ->
             \E n \in Replicas : state[n].term <= m.term
       [] m.type \in {"NewTerm", "BecomeLeader"} ->
@@ -97,6 +97,6 @@ IsUseful(m) ==
       [] OTHER -> TRUE
 
 \* Two states are the same when they differ only in messages that nobody uses any more
-View == <<state, meta, {m \in messages : IsUseful(m)}, QuorumEntries>>
+View == <<state, meta, {m \in messages : IsStillNeeded(m)}, QuorumEntries>>
 
 =============================================================================

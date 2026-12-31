@@ -26,7 +26,7 @@ IsOutdated(m) ==
           /\ other = [m EXCEPT !.quorum_offset = other.quorum_offset]
 
 EagerView ==
-    <<state, meta, {m \in messages : IsUseful(m) /\ ~IsOutdated(m)}, QuorumEntries>>
+    <<state, meta, {m \in messages : IsStillNeeded(m) /\ ~IsOutdated(m)}, QuorumEntries>>
 
 \* A step that only adds, and changes something. The quorum offset of a leader waits for a
 \* choice when it goes to a write: the leader could lose the write until then. It can't
@@ -61,7 +61,7 @@ EagerNext ==
     LET adding == {n \in Replicas : ENABLED Adds(n)}
     IN CASE adding # {} -> \E n \in {CHOOSE n \in adding : TRUE} : Adds(n)
          [] adding = {} /\ IsElectionOver /\ meta.term < LastTerm -> StartElection
-         [] adding = {} /\ ~IsElectionOver /\ IsEnough(NewTermResponses)     -> NameLeader
+         [] adding = {} /\ ~IsElectionOver /\ IsEnough(NewTermResponses) -> NameLeader
          [] OTHER -> \E n \in Replicas : Chooses(n)
 
 EagerSpec == Init /\ [][EagerNext]_vars
