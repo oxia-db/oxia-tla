@@ -1,4 +1,4 @@
---------------------------- MODULE MCFencedEager ---------------------------
+------------------------- MODULE MCFencedThreeTerms -------------------------
 (***************************************************************************)
 (* MCFenced with fewer states, for more terms and for writes. Each step is *)
 (* one of its Next, but not each order of the steps is tried. For safety   *)
@@ -42,14 +42,14 @@ Adds(n) ==
        \* It has the entry, so it only learns the quorum offset and sends an Ack
        \/ HandleAppend(n) /\ Log(n)' = Log(n)
        \* It is fenced in this term, and isn't the one that may lead it
-       \/ record.leader # n /\ HandleAppendOfNewLeader(n) /\ state[n]'.term = state[n].term
+       \/ record.leader # n /\ HandleNewLeader(n) /\ state[n]'.term = state[n].term
     /\ EagerView' # EagerView
 
 Chooses(n) ==
     /\ UNCHANGED record
     /\ \/ record.leader = NoLeader /\ HandleNewTerm(n) /\ Answers' # Answers
        \/ HandleBecomeLeader(n)
-       \/ HandleAppendOfNewLeader(n)
+       \/ HandleNewLeader(n)
        \/ HandleAppend(n)
        \/ IsLeader(n) /\ HandleWrite(n)
        \/ IsLeader(n) /\ \E offset \in 1..Len(Log(n)) : AdvanceQuorumOffset(n, offset)

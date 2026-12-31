@@ -3,7 +3,7 @@
 (* Figure 8 of the Raft paper (IsOfOwnTerm), from the end of its term 2 on *)
 (* to term 4. All four terms with a write have too many states.            *)
 (***************************************************************************)
-EXTENDS MCFencedEager
+EXTENDS MCFencedThreeTerms
 
 CONSTANTS
     First,      \* led term 1, and appended the write. No other replica got it

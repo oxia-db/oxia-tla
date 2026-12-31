@@ -1,5 +1,5 @@
 ---- MODULE MutantFencedOneAnswer ----
 \* ctl chooses from one answer
-EXTENDS MCFencedEager
+EXTENDS MCFencedThreeTerms
 NotNone(answers) == answers # {}
 ====

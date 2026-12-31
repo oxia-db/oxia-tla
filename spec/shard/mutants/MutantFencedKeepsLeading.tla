@@ -1,6 +1,6 @@
 ---- MODULE MutantFencedKeepsLeading ----
 \* A leader answers a NewTerm, but goes on in its earlier term
-EXTENDS MCFencedEager
+EXTENDS MCFencedThreeTerms
 AnswerAsLeader(n) ==
     Receive(LAMBDA m :
         /\ m.type = "NewTerm"

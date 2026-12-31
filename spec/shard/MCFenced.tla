@@ -60,7 +60,7 @@ NameLeader ==
 ReplicaRuns(n) ==
     \/ HandleNewTerm(n)
     \/ HandleBecomeLeader(n)
-    \/ HandleAppendOfNewLeader(n)
+    \/ HandleNewLeader(n)
     \/ HandleAppend(n)
     \/ /\ IsLeader(n)
        /\ \/ HandleWrite(n)

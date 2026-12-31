@@ -7,7 +7,7 @@ LeadWithoutNoOp(n) ==
           /\ m.type = "BecomeLeader"
           /\ m.receiver = n
           /\ IsSameTerm(n, m)
-          /\ ~HasLed(n)
+          /\ ~HasEntryOfTerm(n)
           /\ state' = [state EXCEPT ![n] = Lead(@, {m.ensemble})])
     /\ UNCHANGED messages
 ====

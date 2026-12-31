@@ -1,6 +1,6 @@
 ---- MODULE MutantFencedKeepsFollowing ----
 \* A follower answers a NewTerm, but goes on in its earlier term
-EXTENDS MCFencedEager
+EXTENDS MCFencedThreeTerms
 AnswerAsFollower(n) ==
     Receive(LAMBDA m :
         /\ m.type = "NewTerm"

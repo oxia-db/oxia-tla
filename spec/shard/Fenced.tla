@@ -59,13 +59,13 @@ EXTENDS Leader
 NewTermMessage(n, term) == [type |-> "NewTerm", term |-> term, receiver |-> n]
 
 \* The last entry is the one before the next. BeforeFirst for an empty log
-LastEntryId(log) == PreviousOf(log, Len(log) + 1)
+LastOf(log) == PreviousOf(log, Len(log) + 1)
 
 \* The answer to a NewTerm: the replica is fenced in the term. A real one syncs its log
 \* first, so a crash can't take the entry back.
 NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
-     last_entry |-> LastEntryId(Log(n))]
+     last_entry |-> LastOf(Log(n))]
 
 \* A real replica answers it once it leads. No step here needs that answer.
 BecomeLeaderMessage(n, term, ensemble) ==
@@ -104,9 +104,10 @@ HandleNewTerm(n) ==
         /\ Send(NewTermResponseMessage(n, m.term)))
 
 (***************************************************************************)
-(* A replica never leads a term twice. Its log shows whether it did: a     *)
-(* leader starts with an entry of its term, and has it on disk before it   *)
-(* sends anything. Say it could lead term 2 again:                         *)
+(* A replica never leads a term twice. A leader starts with an entry of    *)
+(* its term, and has it on disk before it sends anything. So one whose     *)
+(* last entry is of the term may have led it, and doesn't lead it again.   *)
+(* Say it could lead term 2 again:                                         *)
 (*                                                                         *)
 (*   r1 leads term 2 and sends x, at offset 2, to r2, which has it         *)
 (*   r1 crashes before its own disk has x, and restarts without it         *)
@@ -116,7 +117,7 @@ HandleNewTerm(n) ==
 (* Now x and y have the same term and offset, and nobody sees that they    *)
 (* differ: the Ack of r2 for x counts for y.                               *)
 (***************************************************************************)
-HasLed(n) == LastEntryId(Log(n)).term = state[n].term
+HasEntryOfTerm(n) == LastOf(Log(n)).term = state[n].term
 
 (***************************************************************************)
 (* A leader starts with a no-op, an entry that no client wrote. Its quorum *)
@@ -131,7 +132,7 @@ HandleBecomeLeader(n) ==
           /\ m.type = "BecomeLeader"
           /\ m.receiver = n
           /\ IsSameTerm(n, m)
-          /\ ~HasLed(n)
+          /\ ~HasEntryOfTerm(n)
           /\ state' = [state EXCEPT ![n] = Lead(WithEntry(@, NoOp), {m.ensemble})])
     /\ UNCHANGED messages
 
@@ -151,7 +152,7 @@ HandleBecomeLeader(n) ==
 (* A leader that restarted may take an Append that it sent itself. A real  *)
 (* one doesn't send to itself. It is then a follower without a leader.     *)
 (***************************************************************************)
-HandleAppendOfNewLeader(n) ==
+HandleNewLeader(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "Append"
           /\ CanJoinTerm(n, m)

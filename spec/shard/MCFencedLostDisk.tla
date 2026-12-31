@@ -7,7 +7,7 @@
 (* Without a loss, an empty log can't do harm: no majority counted on that *)
 (* replica. So only this model shows why a new one must not answer.        *)
 (***************************************************************************)
-EXTENDS MCFencedEager
+EXTENDS MCFencedThreeTerms
 
 LoseDisk(n) ==
     /\ state' = [state EXCEPT ![n] = NotMember]
