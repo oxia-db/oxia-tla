@@ -27,7 +27,7 @@ AfterTermTwo ==
                      [] n = Second -> LeaderOf(2, SecondLog)
                      [] OTHER      -> Fence(NotMember, 2)]
     /\ messages = Appends(1, FirstLog) \union Appends(2, SecondLog)
-    /\ record = [term |-> 2, leader |-> Second]
+    /\ meta = [term |-> 2, leader |-> Second]
 
 FigureEightSpec == AfterTermTwo /\ [][EagerNext]_vars
 

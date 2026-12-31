@@ -8,7 +8,7 @@ EXTENDS MCFencedThreeTerms
 
 LoseDisk(n) ==
     /\ state' = [state EXCEPT ![n] = Fence(NotMember, LastTerm + 1)]
-    /\ UNCHANGED <<messages, record>>
+    /\ UNCHANGED <<messages, meta>>
 
 LostDiskNext == EagerNext \/ \E n \in Replicas : LoseDisk(n)
 

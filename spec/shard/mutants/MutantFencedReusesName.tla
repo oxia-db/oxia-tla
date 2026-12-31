@@ -3,5 +3,5 @@
 EXTENDS MCFencedLostDisk
 ComeBackEmpty(n) ==
     /\ state' = [state EXCEPT ![n] = NotMember]
-    /\ UNCHANGED <<messages, record>>
+    /\ UNCHANGED <<messages, meta>>
 ====

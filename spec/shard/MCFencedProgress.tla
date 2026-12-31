@@ -30,13 +30,13 @@ EndOfTermOne ==
                      IN IF n = old THEN Lead(fenced, {Replicas}) ELSE Follow(fenced)]
         /\ messages = {WriteMessage(Value)}
                \union {AppendMessage(1, log, offset, 0) : offset \in 1..Len(log)}
-        /\ record = [term |-> 1, leader |-> old]
+        /\ meta = [term |-> 1, leader |-> old]
 
 \* No Restart: a leader that stops again and again answers nothing
 HealthyNext ==
     \/ StartElection
     \/ NameLeader
-    \/ \E n \in Healthy : ReplicaRuns(n) /\ UNCHANGED record
+    \/ \E n \in Healthy : ReplicaRuns(n) /\ UNCHANGED meta
 
 \* One condition is enough, as in MCReplication: each step adds a message, or takes a
 \* term, a log or an offset further, and there is an end to that

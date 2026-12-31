@@ -10,31 +10,31 @@ CONSTANTS
     LastTerm,   \* ctl uses the terms up to this one
     NoLeader
 
-VARIABLE record \* what ctl stored: the term, and the leader that it named for it.
-                \* ctl knows nothing else
+VARIABLE meta \* what ctl stored: the term, and the leader that it named for it.
+              \* ctl knows nothing else
 
-vars == <<state, messages, record>>
+vars == <<state, messages, meta>>
 
 Init ==
     /\ state = [n \in Replicas |-> NotMember]
     /\ messages = {WriteMessage(value) : value \in Values}
-    /\ record = [term |-> 0, leader |-> NoLeader]
+    /\ meta = [term |-> 0, leader |-> NoLeader]
 
 -----------------------------------------------------------------------------
-(* The model plays ctl. It changes the record and sends its calls in one   *)
+(* The model plays ctl. It changes the meta and sends its calls in one     *)
 (* step. One that stops between the two is the same as one whose calls are *)
 (* lost.                                                                   *)
 
-NextTerm == record.term + 1
+NextTerm == meta.term + 1
 
 StartElection ==
     /\ NextTerm <= LastTerm
-    /\ record' = [term |-> NextTerm, leader |-> NoLeader]
+    /\ meta' = [term |-> NextTerm, leader |-> NoLeader]
     /\ messages' = messages \union {NewTermMessage(n, NextTerm) : n \in Replicas}
     /\ UNCHANGED state
 
-\* The answers for the term of the record, not for an earlier one
-Answers == {m \in messages : m.type = "NewTermResponse" /\ m.term = record.term}
+\* The answers for the term of the meta, not for an earlier one
+Answers == {m \in messages : m.type = "NewTermResponse" /\ m.term = meta.term}
 
 IsEnough(answers) == IsMajority({m.sender : m \in answers}, Replicas)
 
@@ -45,13 +45,13 @@ IsAsGood(a, b) ==
 
 \* ctl chooses from some answers, as others may be lost
 NameLeader ==
-    /\ record.leader = NoLeader
+    /\ meta.leader = NoLeader
     /\ \E answers \in SUBSET Answers :
           /\ IsEnough(answers)
           /\ \E best \in answers :
                 /\ \A other \in answers : IsAsGood(best.last_entry, other.last_entry)
-                /\ record' = [record EXCEPT !.leader = best.sender]
-                /\ Send(BecomeLeaderMessage(best.sender, record.term, Replicas))
+                /\ meta' = [meta EXCEPT !.leader = best.sender]
+                /\ Send(BecomeLeaderMessage(best.sender, meta.term, Replicas))
     /\ UNCHANGED state
 
 -----------------------------------------------------------------------------
@@ -73,7 +73,7 @@ ReplicaRuns(n) ==
 Next ==
     \/ StartElection
     \/ NameLeader
-    \/ \E n \in Replicas : (ReplicaRuns(n) \/ Restart(n)) /\ UNCHANGED record
+    \/ \E n \in Replicas : (ReplicaRuns(n) \/ Restart(n)) /\ UNCHANGED meta
 
 SafetySpec == Init /\ [][Next]_vars
 
@@ -91,10 +91,10 @@ IsUseful(m) ==
       [] m.type = "Ack" ->
             \E n \in Leaders : /\ IsSameTerm(n, m)
                                /\ state[n].quorum.acknowledged[m.sender] < m.offset
-      [] m.type = "NewTermResponse" -> m \in Answers /\ record.leader = NoLeader
+      [] m.type = "NewTermResponse" -> m \in Answers /\ meta.leader = NoLeader
       [] OTHER -> TRUE
 
 \* Two states are the same when they differ only in messages that nobody uses any more
-View == <<state, record, {m \in messages : IsUseful(m)}, QuorumEntries>>
+View == <<state, meta, {m \in messages : IsUseful(m)}, QuorumEntries>>
 
 =============================================================================

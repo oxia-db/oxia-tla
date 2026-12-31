@@ -26,13 +26,13 @@ IsOutdated(m) ==
           /\ other = [m EXCEPT !.quorum_offset = other.quorum_offset]
 
 EagerView ==
-    <<state, record, {m \in messages : IsUseful(m) /\ ~IsOutdated(m)}, QuorumEntries>>
+    <<state, meta, {m \in messages : IsUseful(m) /\ ~IsOutdated(m)}, QuorumEntries>>
 
 \* A step that only adds, and changes something. The quorum offset of a leader waits for a
 \* choice when it goes to a write: the leader could lose the write until then. It can't
 \* lose its no-op.
 Adds(n) ==
-    /\ UNCHANGED record
+    /\ UNCHANGED meta
     /\ \/ /\ IsLeader(n)
           /\ \/ HandleAck(n)
              \/ \E offset \in 1..Len(Log(n)) :
@@ -42,12 +42,12 @@ Adds(n) ==
        \* It has the entry, so it only learns the quorum offset and sends an Ack
        \/ HandleAppend(n) /\ Log(n)' = Log(n)
        \* It is fenced in this term, and isn't the one that may lead it
-       \/ record.leader # n /\ HandleNewLeader(n) /\ state[n]'.term = state[n].term
+       \/ meta.leader # n /\ HandleNewLeader(n) /\ state[n]'.term = state[n].term
     /\ EagerView' # EagerView
 
 Chooses(n) ==
-    /\ UNCHANGED record
-    /\ \/ record.leader = NoLeader /\ HandleNewTerm(n) /\ Answers' # Answers
+    /\ UNCHANGED meta
+    /\ \/ meta.leader = NoLeader /\ HandleNewTerm(n) /\ Answers' # Answers
        \/ HandleBecomeLeader(n)
        \/ HandleNewLeader(n)
        \/ HandleAppend(n)
@@ -55,12 +55,12 @@ Chooses(n) ==
        \/ IsLeader(n) /\ \E offset \in 1..Len(Log(n)) : AdvanceQuorumOffset(n, offset)
        \/ Restart(n) /\ Log(n)' # Log(n) /\ QuorumOffset(n)' = QuorumOffset(n)
 
-IsElectionOver == record.term = 0 \/ record.leader # NoLeader
+IsElectionOver == meta.term = 0 \/ meta.leader # NoLeader
 
 EagerNext ==
     LET adding == {n \in Replicas : ENABLED Adds(n)}
     IN CASE adding # {} -> \E n \in {CHOOSE n \in adding : TRUE} : Adds(n)
-         [] adding = {} /\ IsElectionOver /\ record.term < LastTerm -> StartElection
+         [] adding = {} /\ IsElectionOver /\ meta.term < LastTerm -> StartElection
          [] adding = {} /\ ~IsElectionOver /\ IsEnough(Answers)     -> NameLeader
          [] OTHER -> \E n \in Replicas : Chooses(n)
 
