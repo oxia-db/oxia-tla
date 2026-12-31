@@ -1,6 +1,6 @@
 # AGENTS.md
 
-TLA+ specifications of the Oxia protocol. `CLAUDE.md` is a symlink to this file.
+TLA+ specifications of the Oxia distributed consensus protocol. `CLAUDE.md` is a symlink to this file.
 
 `nix develop` gives a shell with TLC and `just`. `just check` checks the quick models and every
 mutant, in 1 to 2 minutes. `just check-all` checks every model too: run it before a pull request.
