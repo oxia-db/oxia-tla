@@ -15,6 +15,9 @@ VARIABLE meta \* what ctl stored: the term, and the leader that it named for it.
 
 vars == <<state, messages, meta>>
 
+\* The replicas that count for a majority. A model may have others beside them
+Ensemble == Replicas
+
 Init ==
     /\ state = [n \in Replicas |-> NotMember]
     /\ messages = {WriteMessage(value) : value \in Values}
@@ -33,10 +36,14 @@ StartElection ==
     /\ messages' = messages \union {NewTermMessage(n, NextTerm) : n \in Replicas}
     /\ UNCHANGED state
 
-\* Those for the term of the meta, not for an earlier one
-NewTermResponses == {m \in messages : m.type = "NewTermResponse" /\ m.term = meta.term}
+\* Those of the ensemble, for the term of the meta and not for an earlier one. Any other
+\* replica may be fenced and answer too, but it has no vote, and can't be chosen.
+NewTermResponses ==
+    {m \in messages : /\ m.type = "NewTermResponse"
+                      /\ m.term = meta.term
+                      /\ m.sender \in Ensemble}
 
-IsEnough(responses) == IsMajority({m.sender : m \in responses}, Replicas)
+IsEnough(responses) == IsMajority({m.sender : m \in responses}, Ensemble)
 
 \* No other has a better last entry: the term counts first, then the offset
 IsFittest(candidate, responses) ==
@@ -53,7 +60,7 @@ NameLeader ==
           /\ \E candidate \in responses :
                 /\ IsFittest(candidate, responses)
                 /\ meta' = [meta EXCEPT !.leader = candidate.sender]
-                /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Replicas))
+                /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble))
     /\ UNCHANGED state
 
 -----------------------------------------------------------------------------
