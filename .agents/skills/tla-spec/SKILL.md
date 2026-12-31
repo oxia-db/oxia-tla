@@ -32,6 +32,8 @@ In a folder:
 - Say in the header which system model the module assumes: what can fail, and what progress needs. Where a property has
   a term in Raynal's "Fault-Tolerant Message-Passing Distributed Systems", name it, and say where ours differs.
 - Use full names, and the same word for the same thing everywhere. Comments say why, not what.
+- `Handle<Message>` is a step that a message causes, e.g. `HandleAppend`. A step that a data server does on its own is a
+  plain verb, e.g. `SendEntry`.
 - A variable that only records what happened, for an invariant, isn't part of the protocol: say so where it is declared.
 
 ## Models and mutants

@@ -56,7 +56,7 @@ FollowerMessages ==
 -----------------------------------------------------------------------------
 
 \* The message is from the leader of the follower's term, not an earlier one
-IsOfTerm(n, m) == m.term = state[n].term
+IsSameTerm(n, m) == m.term = state[n].term
 
 \* The follower has the entry that comes before the one of the message
 HasPrevious(log, m) ==
@@ -71,17 +71,17 @@ Conflicts(log, m) ==
 \* The follower cuts its log only where an entry differs, and takes the leader's.
 \* An entry that it has already changes nothing. A longer log is no reason to
 \* cut: the message may be an old one, and the leader may count on what follows.
-LogAfter(log, m) ==
+UpdatedLog(log, m) ==
     CASE Conflicts(log, m)         -> Append(SubSeq(log, 1, m.previous.offset), m.entry)
       [] Len(log) < m.entry.offset -> Append(log, m.entry)
       [] OTHER                     -> log
 
 \* Not past the message: what comes after it may differ from the leader's log
-CommitAfter(m) == Min(m.commit, m.entry.offset)
+UpdatedCommit(commit, m) == Max(commit, Min(m.commit, m.entry.offset))
 
-StorageAfter(storage, m) ==
-    [log    |-> LogAfter(storage.log, m),
-     commit |-> Max(storage.commit, CommitAfter(m))]
+UpdatedStorage(storage, m) ==
+    [log    |-> UpdatedLog(storage.log, m),
+     commit |-> UpdatedCommit(storage.commit, m)]
 
 (***************************************************************************)
 (* A follower without the entry before does nothing here. A real one       *)
@@ -89,13 +89,13 @@ StorageAfter(storage, m) ==
 (* the leader where to continue. Here the leader may send any entry at any *)
 (* time, so the answer would only add states.                              *)
 (***************************************************************************)
-TakeAppend(n) ==
+HandleAppend(n) ==
     /\ state[n].role = "Follower"
     /\ Receive(LAMBDA m :
           /\ m.type = "Append"
-          /\ IsOfTerm(n, m)
+          /\ IsSameTerm(n, m)
           /\ HasPrevious(Log(n), m)
-          /\ state' = [state EXCEPT ![n].storage = StorageAfter(@, m)]
+          /\ state' = [state EXCEPT ![n].storage = UpdatedStorage(@, m)]
           /\ Send(AckMessage(n, m.entry.offset)))
 
 -----------------------------------------------------------------------------
@@ -104,7 +104,7 @@ TakeAppend(n) ==
 \* A data server never takes back what it knows as committed, so it never cuts
 \* there. A real one that would have to stops and reports it: the protocol is broken.
 CommittedIsKept ==
-    [][\A n \in Members :
+    [][\A n \in Replicas :
          /\ Commit(n)' >= Commit(n)
          /\ Len(Log(n)') >= Commit(n)
          /\ SubSeq(Log(n)', 1, Commit(n)) = SubSeq(Log(n), 1, Commit(n))]_state

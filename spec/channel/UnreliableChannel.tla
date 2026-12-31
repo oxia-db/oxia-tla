@@ -29,6 +29,6 @@ Send(message) == messages' = messages \union {message}
 
 \* A receiver may take any message, at any time, also twice. Nothing forces it
 \* to: a message that is never taken is lost.
-Receive(Take(_)) == \E message \in messages : Take(message)
+Receive(Handle(_)) == \E message \in messages : Handle(message)
 
 =============================================================================

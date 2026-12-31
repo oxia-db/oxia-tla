@@ -33,7 +33,7 @@ Init ==
                                                     commit |-> commit]])]
     /\ messages = Appends(2, LeaderLog, 0..3) \union Appends(1, OldLeaderLog, 0..1)
 
-Next == TakeAppend(TheFollower)
+Next == HandleAppend(TheFollower)
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 

@@ -21,15 +21,15 @@ SendNext(m) ==
     /\ UNCHANGED received
 
 \* One action for each message, so that the receive of each can be fair
-TakeNumber(m) ==
+HandleNumber(m) ==
     /\ Receive(LAMBDA message : message = m)
     /\ received' = [received EXCEPT ![m] = IF @ = 2 THEN 2 ELSE @ + 1]
     /\ UNCHANGED messages
 
-Next == \E m \in Numbers : SendNext(m) \/ TakeNumber(m)
+Next == \E m \in Numbers : SendNext(m) \/ HandleNumber(m)
 
 UnfairSpec == Init /\ [][Next]_vars
-Spec == UnfairSpec /\ \A m \in Numbers : WF_vars(TakeNumber(m))
+Spec == UnfairSpec /\ \A m \in Numbers : WF_vars(HandleNumber(m))
 
 OnlySentIsReceived == \A m \in Numbers : received[m] > 0 => m \in messages
 
