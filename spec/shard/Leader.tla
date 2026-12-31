@@ -128,15 +128,12 @@ AdvanceQuorumOffset(n, offset) ==
     /\ state' = [state EXCEPT ![n].storage.quorum_offset = offset]
     /\ UNCHANGED messages
 
-\* A write is answered once its entry can't be lost
-CanAnswer(n, offset) == offset <= QuorumOffset(n)
-
-\* It may be an entry of an earlier term too. The leader doesn't know whether it was
-\* answered, and the client may have sent the Write again.
+\* A write is answered once its entry can't be lost: up to the quorum offset. It may be an
+\* entry of an earlier term too. The leader doesn't know whether it was answered, and the
+\* client may have sent the Write again.
 Answer(n, offset) ==
     /\ IsLeader(n)
-    /\ offset \in 1..Len(Log(n))
-    /\ CanAnswer(n, offset)
+    /\ offset \in 1..QuorumOffset(n)
     /\ Send(WriteResponseMessage(Log(n)[offset]))
     /\ UNCHANGED state
 
