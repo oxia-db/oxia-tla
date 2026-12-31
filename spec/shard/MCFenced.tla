@@ -33,23 +33,23 @@ StartElection ==
     /\ messages' = messages \union {NewTermMessage(n, NextTerm) : n \in Replicas}
     /\ UNCHANGED state
 
-\* The answers for the term of the meta, not for an earlier one
-Answers == {m \in messages : m.type = "NewTermResponse" /\ m.term = meta.term}
+\* Those for the term of the meta, not for an earlier one
+NewTermResponses == {m \in messages : m.type = "NewTermResponse" /\ m.term = meta.term}
 
-IsEnough(answers) == IsMajority({m.sender : m \in answers}, Replicas)
+IsEnough(responses) == IsMajority({m.sender : m \in responses}, Replicas)
 
 \* The entry `a` is as good as `b`, or better: the term first, then the offset
 IsAsGood(a, b) ==
     \/ a.term > b.term
     \/ a.term = b.term /\ a.offset >= b.offset
 
-\* ctl chooses from some answers, as others may be lost
+\* ctl chooses from some responses, as others may be lost
 NameLeader ==
     /\ meta.leader = NoLeader
-    /\ \E answers \in SUBSET Answers :
-          /\ IsEnough(answers)
-          /\ \E best \in answers :
-                /\ \A other \in answers : IsAsGood(best.last_entry, other.last_entry)
+    /\ \E responses \in SUBSET NewTermResponses :
+          /\ IsEnough(responses)
+          /\ \E best \in responses :
+                /\ \A other \in responses : IsAsGood(best.last_entry, other.last_entry)
                 /\ meta' = [meta EXCEPT !.leader = best.sender]
                 /\ Send(BecomeLeaderMessage(best.sender, meta.term, Replicas))
     /\ UNCHANGED state
@@ -91,7 +91,7 @@ IsUseful(m) ==
       [] m.type = "Ack" ->
             \E n \in Leaders : /\ m.term = state[n].term
                                /\ state[n].quorum.acknowledged[m.sender] < m.offset
-      [] m.type = "NewTermResponse" -> m \in Answers /\ meta.leader = NoLeader
+      [] m.type = "NewTermResponse" -> m \in NewTermResponses /\ meta.leader = NoLeader
       [] OTHER -> TRUE
 
 \* Two states are the same when they differ only in messages that nobody uses any more

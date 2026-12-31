@@ -47,7 +47,7 @@ Adds(n) ==
 
 Chooses(n) ==
     /\ UNCHANGED meta
-    /\ \/ meta.leader = NoLeader /\ HandleNewTerm(n) /\ Answers' # Answers
+    /\ \/ meta.leader = NoLeader /\ HandleNewTerm(n) /\ NewTermResponses' # NewTermResponses
        \/ HandleBecomeLeader(n)
        \/ HandleNewLeader(n)
        \/ HandleAppend(n)
@@ -61,7 +61,7 @@ EagerNext ==
     LET adding == {n \in Replicas : ENABLED Adds(n)}
     IN CASE adding # {} -> \E n \in {CHOOSE n \in adding : TRUE} : Adds(n)
          [] adding = {} /\ IsElectionOver /\ meta.term < LastTerm -> StartElection
-         [] adding = {} /\ ~IsElectionOver /\ IsEnough(Answers)     -> NameLeader
+         [] adding = {} /\ ~IsElectionOver /\ IsEnough(NewTermResponses)     -> NameLeader
          [] OTHER -> \E n \in Replicas : Chooses(n)
 
 EagerSpec == Init /\ [][EagerNext]_vars
