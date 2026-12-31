@@ -38,20 +38,22 @@ NewTermResponses == {m \in messages : m.type = "NewTermResponse" /\ m.term = met
 
 IsEnough(responses) == IsMajority({m.sender : m \in responses}, Replicas)
 
-\* The entry `a` is as good as `b`, or better: the term first, then the offset
-IsAsGood(a, b) ==
-    \/ a.term > b.term
-    \/ a.term = b.term /\ a.offset >= b.offset
+\* No other has a better last entry: the term counts first, then the offset
+IsFittest(candidate, responses) ==
+    \A other \in responses :
+        \/ candidate.last_entry.term > other.last_entry.term
+        \/ /\ candidate.last_entry.term = other.last_entry.term
+           /\ candidate.last_entry.offset >= other.last_entry.offset
 
 \* ctl chooses from some responses, as others may be lost
 NameLeader ==
     /\ meta.leader = NoLeader
     /\ \E responses \in SUBSET NewTermResponses :
           /\ IsEnough(responses)
-          /\ \E best \in responses :
-                /\ \A other \in responses : IsAsGood(best.last_entry, other.last_entry)
-                /\ meta' = [meta EXCEPT !.leader = best.sender]
-                /\ Send(BecomeLeaderMessage(best.sender, meta.term, Replicas))
+          /\ \E candidate \in responses :
+                /\ IsFittest(candidate, responses)
+                /\ meta' = [meta EXCEPT !.leader = candidate.sender]
+                /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Replicas))
     /\ UNCHANGED state
 
 -----------------------------------------------------------------------------
