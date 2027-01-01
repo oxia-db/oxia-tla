@@ -24,6 +24,16 @@ CONSTANTS
 
 FirstThenSecond == <<First, Second>>
 
+\* The election of term 1 is over. The others join term 1 with an Append of its leader, or
+\* go to term 2 without it
+TermOneStarts ==
+    /\ state = [n \in Replicas |->
+           IF n = OldLeader
+           THEN Lead(WithEntry(Fence(NotMember, 1), NoOp), {Replicas})
+           ELSE NotMember]
+    /\ messages = {}
+    /\ meta = [term |-> 1, leader |-> OldLeader]
+
 SendNew ==
     /\ \E i \in DOMAIN Writes : SendWrite(i)
     /\ messages' # messages
@@ -31,6 +41,6 @@ SendNew ==
 
 WriteNext == IF ENABLED SendNew THEN SendNew ELSE EagerNext
 
-WriteSpec == TermOneStarts(OldLeader) /\ [][WriteNext]_vars
+WriteSpec == TermOneStarts /\ [][WriteNext]_vars
 
 =============================================================================
