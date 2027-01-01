@@ -52,6 +52,9 @@ IsFittest(candidate, responses) ==
         \/ /\ candidate.last_entry.term = other.last_entry.term
            /\ candidate.last_entry.offset >= other.last_entry.offset
 
+\* The new leader waits from the latest last_yes (Lease). They are all 0 without leases
+Latest(times) == CHOOSE time \in times : \A other \in times : other <= time
+
 \* ctl chooses from some responses, as others may be lost
 NameLeader ==
     /\ meta.leader = NoLeader
@@ -60,7 +63,8 @@ NameLeader ==
           /\ \E candidate \in responses :
                 /\ IsFittest(candidate, responses)
                 /\ meta' = [meta EXCEPT !.leader = candidate.sender]
-                /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble))
+                /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble,
+                                            Latest({m.last_yes : m \in responses})))
     /\ UNCHANGED state
 
 -----------------------------------------------------------------------------

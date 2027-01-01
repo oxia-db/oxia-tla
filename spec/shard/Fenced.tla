@@ -44,7 +44,8 @@
 (*   - it calls each replica of the ensemble by name, and counts only      *)
 (*     their answers, and only those for this term;                        *)
 (*   - it chooses from the answers of a majority, by the best last entry;  *)
-(*   - it names one leader for a term, and gives it the ensemble.          *)
+(*   - it names one leader for a term, and gives it the ensemble;          *)
+(*   - it gives the leader the latest last_yes of these answers (Lease).   *)
 (*                                                                         *)
 (* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
 (* replica takes the place of a lost one.                                  *)
@@ -61,21 +62,28 @@ NewTermMessage(n, term) == [type |-> "NewTerm", term |-> term, receiver |-> n]
 \* The last entry is the one before the next. BeforeFirst for an empty log
 LastOf(log) == PreviousOf(log, Len(log) + 1)
 
+\* When the replica last said yes to a heartbeat. Only Lease has a time, and it then
+\* replaces this: LastYes <- TimeOfLastYes
+LastYes(n) == 0
+
 \* The answer to a NewTerm: the replica is fenced in the term. A real one syncs its log
 \* first, so a crash can't take the entry back.
 NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
-     last_entry |-> LastOf(Log(n))]
+     last_entry |-> LastOf(Log(n)), last_yes |-> LastYes(n)]
 
-BecomeLeaderMessage(n, term, ensemble) ==
-    [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
+BecomeLeaderMessage(n, term, ensemble, last_yes) ==
+    [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble,
+     last_yes |-> last_yes]
 
 FencedMessages ==
     [type: {"NewTerm"}, term: Nat, receiver: Replicas]
     \union
-    [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId]
+    [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId,
+     last_yes: Nat]
     \union
-    [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas]
+    [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas,
+     last_yes: Nat]
 
 -----------------------------------------------------------------------------
 
