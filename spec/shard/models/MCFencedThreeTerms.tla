@@ -66,14 +66,4 @@ EagerNext ==
 
 EagerSpec == Init /\ [][EagerNext]_vars
 
-\* A start for models of two terms: the election of term 1 is over. The others join term 1
-\* with an Append of its leader, or go to term 2 without it
-TermOneStarts(leader) ==
-    /\ state = [n \in Replicas |->
-           IF n = leader
-           THEN Lead(WithEntry(Fence(NotMember, 1), NoOp), {Replicas})
-           ELSE NotMember]
-    /\ messages = {}
-    /\ meta = [term |-> 1, leader |-> leader]
-
 =============================================================================
