@@ -1,3 +1,6 @@
+# The modules that the folders share, for the TLA-Library of TLC
+library := justfile_directory() / "spec/channel:" + justfile_directory() / "spec/shard:" + justfile_directory() / "spec/shard/models"
+
 # List the available recipes
 default:
     @just --list
@@ -19,7 +22,7 @@ models set="all":
         if [ "{{set}}" = quick ] && grep -q "Only in check-all" "$cfg"; then continue; fi
         dir=$(dirname "$cfg"); name=$(basename "$cfg" .cfg)
         echo "=== $dir/$name: must pass"
-        (cd "$dir" && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:$PWD/../../channel" tlc -workers {{ if set == "quick" { "4" } else { "auto" } }} -metadir "$PWD/../../../.tlc/$name" -config "$name.cfg" "$name.tla")
+        (cd "$dir" && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:{{library}}" tlc -workers {{ if set == "quick" { "4" } else { "auto" } }} -metadir "$PWD/../../../.tlc/$name" -config "$name.cfg" "$name.tla")
     done
 
 # A mutant is caught within seconds, where the second compiler of Java (TieredStopAtLevel) and more workers only cost.
@@ -31,7 +34,7 @@ mutants:
     failed=0
     for cfg in spec/*/mutants/Mutant*.cfg; do
         dir=$(dirname "$(dirname "$cfg")"); name=$(basename "$cfg" .cfg)
-        out=$(cd "$dir/mutants" && JAVA_TOOL_OPTIONS="-XX:TieredStopAtLevel=1 -DTLA-Library=$PWD/..:$PWD/../models:$PWD/../../channel" tlc -workers 2 -metadir "$PWD/../../../.tlc/$name" -config "$name.cfg" "$name.tla" 2>&1)
+        out=$(cd "$dir/mutants" && JAVA_TOOL_OPTIONS="-XX:TieredStopAtLevel=1 -DTLA-Library=$PWD/..:$PWD/../models:{{library}}" tlc -workers 2 -metadir "$PWD/../../../.tlc/$name" -config "$name.cfg" "$name.tla" 2>&1)
         if grep -qE "^Error: (Invariant|Action property|Temporal properties)" <<<"$out"; then
             echo "=== $name: caught: $(grep -m1 -E '^Error: ' <<<"$out")"
         else
@@ -42,11 +45,11 @@ mutants:
 
 # Check one model and show its output, for example: just model channel MCUnreliableChannel
 model dir name:
-    cd spec/{{dir}}/models && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:$PWD/../../channel" tlc -workers auto -metadir "$PWD/../../../.tlc/{{name}}" -config "{{name}}.cfg" "{{name}}.tla"
+    cd spec/{{dir}}/models && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:{{library}}" tlc -workers auto -metadir "$PWD/../../../.tlc/{{name}}" -config "{{name}}.cfg" "{{name}}.tla"
 
 # Check one mutant and show its output, for example: just mutant channel MutantUnreliableChannelOnce
 mutant dir name:
-    cd spec/{{dir}}/mutants && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:$PWD/../models:$PWD/../../channel" tlc -workers auto -metadir "$PWD/../../../.tlc/{{name}}" -config "{{name}}.cfg" "{{name}}.tla"
+    cd spec/{{dir}}/mutants && JAVA_TOOL_OPTIONS="-DTLA-Library=$PWD/..:$PWD/../models:{{library}}" tlc -workers auto -metadir "$PWD/../../../.tlc/{{name}}" -config "{{name}}.cfg" "{{name}}.tla"
 
 # Remove checker output
 clean:
