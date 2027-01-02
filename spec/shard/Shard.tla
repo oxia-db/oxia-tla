@@ -38,14 +38,20 @@ VARIABLE state  \* [Replicas -> States]
 (* The values of a role                                                    *)
 (***************************************************************************)
 
-\* The value of the entry that starts a term (Fenced). No client wrote it
-NoOp == "NoOp"
+\* The leader writes two entries itself, and no client waits for them.
+\* The no-op starts its term (Fenced)
+NoOp == [control |-> "NoOp"]
 
-ASSUME NoOp \notin Values
+\* From this entry on, the new replica votes, and the old one observes (Move)
+Swap(old, new) == [control |-> "Swap", old |-> old, new |-> new]
+
+Swaps == [control: {"Swap"}, old: Replicas, new: Replicas]
+
+ASSUME Values \intersect ({NoOp} \union Swaps) = {}
 
 \* The term is the one of the leader that wrote the entry, and it stays. The shard has a
 \* term of its own, the one that it is in now (States).
-Entry == [term: Nat, offset: Nat \ {0}, value: Values \union {NoOp}]
+Entry == [term: Nat, offset: Nat \ {0}, value: Values \union {NoOp} \union Swaps]
 
 \* The term and the offset name an entry
 EntryId == [term: Nat, offset: Nat]

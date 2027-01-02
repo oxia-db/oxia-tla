@@ -48,8 +48,8 @@
 (*   - it names the leader only once Wait has passed since the latest      *)
 (*     last_heartbeat of these answers (LinearRead).                       *)
 (*                                                                         *)
-(* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
-(* replica takes the place of a lost one.                                  *)
+(* Not here: ctl itself (spec/ctl). The models play it. How a new          *)
+(* replica takes the place of another one is in Move.                      *)
 (*                                                                         *)
 (* System model: asynchronous, and replicas crash and recover, any number  *)
 (* of them and at any time. One that loses its disk takes no step any      *)
@@ -71,7 +71,8 @@ LastHeartbeat(n) == 0
 \* first, so a crash can't take the entry back.
 NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
-     last_entry |-> LastOf(Log(n)), last_heartbeat |-> LastHeartbeat(n)]
+     last_entry |-> LastOf(Log(n)), last_heartbeat |-> LastHeartbeat(n),
+     swaps |-> SwapsIn(Log(n))]
 
 BecomeLeaderMessage(n, term, ensemble) ==
     [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
@@ -80,7 +81,7 @@ FencedMessages ==
     [type: {"NewTerm"}, term: Nat, receiver: Replicas]
     \union
     [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId,
-     last_heartbeat: Nat]
+     last_heartbeat: Nat, swaps: SUBSET Swaps]
     \union
     [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas]
 
@@ -135,7 +136,8 @@ HandleBecomeLeader(n) ==
           /\ m.receiver = n
           /\ m.term = state[n].term
           /\ LastOf(Log(n)).term < state[n].term
-          /\ state' = [state EXCEPT ![n] = Lead(WithEntry(@, NoOp), {m.ensemble})])
+          /\ state' = [state EXCEPT ![n] =
+                          Lead(WithEntry(@, NoOp), WithSwaps(m.ensemble, SwapsIn(Log(n))))])
     /\ UNCHANGED messages
 
 (***************************************************************************)

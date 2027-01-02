@@ -9,8 +9,11 @@ CONSTANT TheFollower   \* the follower, in term 2
 
 vars == <<state, messages>>
 
+\* A record, as TLC can't compare a string with the entries that a leader writes itself
+Writes == [write: {"a", "b", "c", "x", "y", "z"}]
+
 E(term, offset, value) ==
-    [term |-> term, offset |-> offset, value |-> value]
+    [term |-> term, offset |-> offset, value |-> [write |-> value]]
 
 LeaderLog == <<E(1, 1, "a"), E(2, 2, "b"), E(2, 3, "c")>>
 

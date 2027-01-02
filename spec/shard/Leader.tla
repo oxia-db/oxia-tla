@@ -52,6 +52,17 @@ IsMajority(replicas, ensemble) ==
 IsMajorityOfEach(replicas, ensembles) ==
     \A ensemble \in ensembles : IsMajority(replicas, ensemble)
 
+\* The swaps of two replicas in the log (Move). A real replica keeps the last one apart, as
+\* its log is trimmed
+SwapsIn(log) == {log[i].value : i \in 1..Len(log)} \intersect Swaps
+
+\* One that was made before changes nothing: a name that left never comes back (Shard)
+AfterSwap(ensemble, swap) ==
+    IF swap.old \in ensemble THEN (ensemble \ {swap.old}) \union {swap.new} ELSE ensemble
+
+\* A majority of each is needed: before the swaps, and after them
+WithSwaps(ensemble, swaps) == {ensemble} \union {AfterSwap(ensemble, swap) : swap \in swaps}
+
 -----------------------------------------------------------------------------
 
 IsLeader(n) == state[n].role = "Leader"
@@ -133,11 +144,12 @@ AdvanceQuorumOffset(n, offset) ==
 
 \* A write is answered once its entry can't be lost: up to the quorum offset. It may be an
 \* entry of an earlier term too. The leader doesn't know whether it was answered, and the
-\* client may have sent the Write again. No client waits for a no-op.
+\* client may have sent the Write again. No client waits for an
+\* entry that the leader wrote itself.
 Answer(n, offset) ==
     /\ IsLeader(n)
     /\ offset \in 1..QuorumOffset(n)
-    /\ Log(n)[offset].value # NoOp
+    /\ Log(n)[offset].value \in Values
     /\ Send(WriteResponseMessage(Log(n)[offset]))
     /\ UNCHANGED state
 
@@ -159,7 +171,7 @@ AcknowledgedIsHeld ==
 \* broadcast: a replica delivers a value once at most. Each term has its own no-op.
 AppendedOnce ==
     \A n \in Replicas : \A i, j \in 1..Len(Log(n)) :
-        Log(n)[i].value = Log(n)[j].value /\ Log(n)[i].value # NoOp => i = j
+        Log(n)[i].value \in Values /\ Log(n)[i].value = Log(n)[j].value => i = j
 
 \* The replicas that have the entry, whether the leader knows it or not
 Holders(entry) ==
