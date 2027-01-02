@@ -1,4 +1,4 @@
----- MODULE MutantLeaseIgnoresReadYes ----
+---- MODULE MutantLeaseIgnoresReadHeartbeat ----
 \* A replica doesn't remember its yes to a heartbeat that was sent for a read
 EXTENDS MCLease
 RemembersIntervalOnly(n) ==
@@ -7,6 +7,7 @@ RemembersIntervalOnly(n) ==
           /\ m.type = "Heartbeat"
           /\ m.term = state[n].term
           /\ Send(HeartbeatResponseMessage(n, m.reads, m.sent))
-          /\ last_yes' = IF m.reads = {} THEN [last_yes EXCEPT ![n] = now] ELSE last_yes)
+          /\ last_heartbeat' = IF m.reads # {} THEN last_heartbeat
+                               ELSE [last_heartbeat EXCEPT ![n] = now])
     /\ UNCHANGED <<state, now>>
 ====

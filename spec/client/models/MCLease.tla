@@ -27,8 +27,8 @@
 (*     can only matter if that replica is named, and ctl can also name it  *)
 (*     from a majority without one of the others.                          *)
 (*   - A restart matters also when no entry is lost, as the replica        *)
-(*     doesn't know its last yes any more. So a follower that said yes may *)
-(*     restart, and then elect the new leader.                             *)
+(*     doesn't know its last heartbeat any more. So a follower that said   *)
+(*     yes may restart, and then elect the new leader.                     *)
 (*                                                                         *)
 (* An answer to a read may come at any time, or never (MCRead). A wait of  *)
 (* ctl only makes an election later, so MCWrite still holds.               *)
@@ -72,24 +72,24 @@ IsOver(m) ==
       [] m.type = "WriteResponse" -> Responses(FirstRead) # {}
       [] OTHER -> FALSE
 
-\* ctl named the last leader, so nobody asks for a last yes any more
+\* ctl named the last leader, so nobody asks for a last heartbeat any more
 IsLastNamed == meta.term = LastTerm /\ meta.leader # NoLeader
 
 \* Replaces EagerView, so that each step of Adds changes it
 LeaseView ==
-    <<now, state, meta, IF IsLastNamed THEN <<>> ELSE last_yes,
+    <<now, state, meta, IF IsLastNamed THEN <<>> ELSE last_heartbeat,
       {m \in messages : IsStillNeeded(m) /\ ~IsOutdated(m) /\ ~IsOver(m)}>>
 
 SendsNew == \E m \in messages' \ messages : ~IsOver(m)
 
 AddsMessage ==
     /\ \/ /\ \E value \in Values : Send(WriteMessage(value))
-          /\ UNCHANGED <<state, now, last_yes>>
+          /\ UNCHANGED <<state, now, last_heartbeat>>
        \/ \E read \in DOMAIN AnsweredBefore : SendRead(read)
        \/ \E n \in Replicas :
              \/ HandleRead(n)
              \/ SendHeartbeat(n)
-             \/ HandleHeartbeat(n) /\ (IsLastNamed \/ UNCHANGED last_yes)
+             \/ HandleHeartbeat(n) /\ (IsLastNamed \/ UNCHANGED last_heartbeat)
     /\ UNCHANGED meta
     /\ SendsNew
 
@@ -102,15 +102,15 @@ AnswersOnce ==
     /\ \A m \in Responses(FirstRead)' : Len(m.log) > 1
     /\ UNCHANGED meta
 
-SaysYes(n) ==
+AnswersHeartbeat(n) ==
     /\ ~IsLastNamed
     /\ HandleHeartbeat(n)
     /\ SendsNew
     /\ UNCHANGED meta
 
 Restarts(n) ==
-    /\ RestartWithoutLastYes(n)
-    /\ (n \in Followers /\ last_yes[n] # 0) \/ Log(n)' # Log(n)
+    /\ RestartWithoutLastHeartbeat(n)
+    /\ (n \in Followers /\ last_heartbeat[n] # 0) \/ Log(n)' # Log(n)
     /\ QuorumOffset(n)' = QuorumOffset(n)
     /\ UNCHANGED meta
 
@@ -118,10 +118,10 @@ NamesLeader ==
     /\ \E responses \in SUBSET NewTermResponses :
           /\ HasWaited(responses)
           /\ NameLeaderFrom(responses)
-    /\ UNCHANGED <<now, last_yes>>
+    /\ UNCHANGED <<now, last_heartbeat>>
 
 LeaseNext ==
-    LET same == UNCHANGED <<now, last_yes>>
+    LET same == UNCHANGED <<now, last_heartbeat>>
         adding == {n \in Replicas : ENABLED (same /\ Adds(n))}
     IN /\ Responses(AfterRead) \union Responses(AfterWrite) = {}
        /\ IF ENABLED AddsMessage THEN AddsMessage
@@ -131,9 +131,9 @@ LeaseNext ==
           ELSE \/ now < LastTick /\ Tick /\ UNCHANGED meta
                \/ AnswersOnce
                \/ \E n \in Replicas :
-                    \* A restart also changes last_yes, so it is in Restarts
+                    \* A restart also changes last_heartbeat, so it is in Restarts
                     \/ Chooses(n) /\ ~Restart(n) /\ same
-                    \/ SaysYes(n)
+                    \/ AnswersHeartbeat(n)
                     \/ Restarts(n)
 
 WithNoOp == [WithEntry(Fence(NotMember, 1), NoOp) EXCEPT !.storage.quorum_offset = 1]
@@ -146,7 +146,7 @@ AllFollow ==
     /\ meta = [term |-> 1, leader |-> OldLeader]
     /\ StartTime
 
-LeaseSpec == AllFollow /\ [][LeaseNext]_<<vars, now, last_yes>>
+LeaseSpec == AllFollow /\ [][LeaseNext]_<<vars, now, last_heartbeat>>
 
 \* The others are alike at the start
 OthersAreAlike == Permutations(Replicas \ {OldLeader})

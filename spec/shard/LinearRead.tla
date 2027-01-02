@@ -42,10 +42,10 @@
 (*                                                                         *)
 (* Time here is real time. A real replica only has a clock, which may run  *)
 (* too slow or too fast, and shows another time than the others. So it     *)
-(* tells ctl how long ago its last yes was, and ctl counts that back on    *)
-(* its own clock from when the answer arrived. No two clocks are compared, *)
-(* only their speed matters, and a slow message only makes ctl wait        *)
-(* longer. How wrong a clock may run is in the constants. Say that a       *)
+(* tells ctl how long ago its last heartbeat was, and ctl counts that back *)
+(* on its own clock from when the answer arrived. No two clocks are        *)
+(* compared, only their speed matters, and a slow message only makes ctl   *)
+(* wait longer. How wrong a clock may run is in the constants. Say that a  *)
 (* leader counts 2 s for its lease, and ctl waits 3 s. Lease is how long   *)
 (* the 2 s last on the slowest clock, and Wait how long the 3 s last on    *)
 (* the fastest one.                                                        *)
@@ -62,14 +62,14 @@ EXTENDS Fenced
 \* With both 0 there are no leases, and ctl doesn't wait: each read asks a majority
 CONSTANTS
     Lease,  \* the longest that a lease lasts, in real time
-    Wait    \* the shortest that ctl waits after the last yes, in real time
+    Wait    \* the shortest that ctl waits after the last heartbeat, in real time
 
 ASSUME Lease \in Nat /\ Wait \in Nat /\ Lease <= Wait
 
 VARIABLES
-    now,      \* the real time, in ticks. Only Tick changes it
-    last_yes  \* [Replicas -> the time when it last said yes to a heartbeat]. 0 is never:
-              \* now starts at Wait, so ctl doesn't wait for that
+    now,            \* the real time, in ticks. Only Tick changes it
+    last_heartbeat  \* [Replicas -> the time when it last said yes to one]. 0 is never:
+                    \* now starts at Wait, so ctl doesn't wait for that
 
 \* The read is an ID, which names it in the other messages
 ReadMessage(read) == [type |-> "Read", read |-> read]
@@ -90,17 +90,17 @@ ReadResponseMessage(read, log) == [type |-> "ReadResponse", read |-> read, log |
 
 StartTime ==
     /\ now = Wait
-    /\ last_yes = [n \in Replicas |-> 0]
+    /\ last_heartbeat = [n \in Replicas |-> 0]
 
 Tick ==
     /\ now' = now + 1
-    /\ UNCHANGED <<state, messages, last_yes>>
+    /\ UNCHANGED <<state, messages, last_heartbeat>>
 
 \* At the interval, which is any time here
 SendHeartbeat(n) ==
     /\ IsLeader(n)
     /\ Send(HeartbeatMessage(state[n].term, {}, now))
-    /\ UNCHANGED <<state, now, last_yes>>
+    /\ UNCHANGED <<state, now, last_heartbeat>>
 
 HandleHeartbeat(n) ==
     /\ n \in Followers
@@ -108,29 +108,29 @@ HandleHeartbeat(n) ==
           /\ m.type = "Heartbeat"
           /\ m.term = state[n].term
           /\ Send(HeartbeatResponseMessage(n, m.reads, m.sent)))
-    /\ last_yes' = [last_yes EXCEPT ![n] = now]
+    /\ last_heartbeat' = [last_heartbeat EXCEPT ![n] = now]
     /\ UNCHANGED <<state, now>>
 
-\* What a NewTermResponse tells. It replaces LastYes of Fenced
-TimeOfLastYes(n) == last_yes[n]
+\* What a NewTermResponse tells. It replaces LastHeartbeat of Fenced
+TimeOfLastHeartbeat(n) == last_heartbeat[n]
 
-\* The last yes is only in memory, and it may have been just before the restart
-LastYesAfterRestart(n) == now
+\* The last heartbeat is only in memory, and it may have been just before the restart
+LastHeartbeatAfterRestart(n) == now
 
-RestartWithoutLastYes(n) ==
+RestartWithoutLastHeartbeat(n) ==
     /\ Restart(n)
-    /\ last_yes' = [last_yes EXCEPT ![n] = LastYesAfterRestart(n)]
+    /\ last_heartbeat' = [last_heartbeat EXCEPT ![n] = LastHeartbeatAfterRestart(n)]
     /\ UNCHANGED now
 
 \* When ctl may name a leader from these NewTermResponses: no lease of an earlier leader
 \* can last any more
-HasWaited(responses) == \A m \in responses : now - m.last_yes >= Wait
+HasWaited(responses) == \A m \in responses : now - m.last_heartbeat >= Wait
 
 -----------------------------------------------------------------------------
 
 \* The leader itself, and those that said yes in its term to a heartbeat that counts. It
 \* looks at the responses in the channel, and one more never hurts.
-MajoritySaidYes(n, Counts(_)) ==
+MajorityAnswered(n, Counts(_)) ==
     LET responses == {m \in messages : /\ m.type = "HeartbeatResponse"
                                        /\ m.term = state[n].term
                                        /\ Counts(m)}
@@ -139,7 +139,7 @@ MajoritySaidYes(n, Counts(_)) ==
 
 IsRecent(sent) == now - sent < Lease
 
-HasLease(n) == MajoritySaidYes(n, LAMBDA m : IsRecent(m.sent))
+HasLease(n) == MajorityAnswered(n, LAMBDA m : IsRecent(m.sent))
 
 (***************************************************************************)
 (* A majority was still in the term of the leader after the read was sent. *)
@@ -150,7 +150,7 @@ HasLease(n) == MajoritySaidYes(n, LAMBDA m : IsRecent(m.sent))
 (* A yes to a heartbeat that was sent before the read came doesn't count:  *)
 (* the follower may have gone to a newer term since.                       *)
 (***************************************************************************)
-MajorityFollows(n, read) == MajoritySaidYes(n, LAMBDA m : read \in m.reads)
+MajorityFollows(n, read) == MajorityAnswered(n, LAMBDA m : read \in m.reads)
 
 (***************************************************************************)
 (* A new leader has every write that was answered in its log, but its      *)
@@ -166,7 +166,7 @@ HandleRead(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "Read"
           /\ Send(HeartbeatMessage(state[n].term, {m.read}, now)))
-    /\ UNCHANGED <<state, now, last_yes>>
+    /\ UNCHANGED <<state, now, last_heartbeat>>
 
 AnswerRead(n) ==
     /\ IsLeader(n)
@@ -175,6 +175,6 @@ AnswerRead(n) ==
           /\ m.type = "Read"
           /\ HasLease(n) \/ MajorityFollows(n, m.read)
           /\ Send(ReadResponseMessage(m.read, SubSeq(Log(n), 1, QuorumOffset(n)))))
-    /\ UNCHANGED <<state, now, last_yes>>
+    /\ UNCHANGED <<state, now, last_heartbeat>>
 
 =============================================================================

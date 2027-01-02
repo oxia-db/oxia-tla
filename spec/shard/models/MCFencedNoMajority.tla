@@ -46,7 +46,7 @@ OldMessages(leader) ==
     {WriteMessage(value) : value \in Values}
     \union {NewTermMessage(n, 1) : n \in Members}
     \union [type: {"NewTermResponse"}, term: {1}, sender: Members,
-            last_entry: {BeforeFirst}, last_yes: {0}]
+            last_entry: {BeforeFirst}, last_heartbeat: {0}]
     \union {BecomeLeaderMessage(leader, 1, Members)}
     \union {AppendMessage(1, OldLog, offset, quorum_offset) :
                offset \in 1..Len(OldLog), quorum_offset \in 0..Len(OldLog)}
