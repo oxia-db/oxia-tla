@@ -25,9 +25,11 @@ EndOfTermOne ==
         /\ \E lengths \in [Replicas -> 0..Len(log)] :
               /\ lengths[old] = Len(log)
               /\ state = [n \in Replicas |->
-                     LET fenced == [Fence(NotMember, 1) EXCEPT
+                     LET fenced == [AsFenced(NotMember, 1) EXCEPT
                                        !.storage.log = SubSeq(log, 1, lengths[n])]
-                     IN IF n = old THEN Lead(fenced, {Replicas}) ELSE Follow(fenced)]
+                     IN IF n = old
+                        THEN AsLeader(fenced, {Replicas})
+                        ELSE AsFollower(fenced)]
         /\ messages = {WriteMessage(Value)}
                \union {AppendMessage(1, log, offset, 0) : offset \in 1..Len(log)}
         /\ meta = [term |-> 1, leader |-> old]

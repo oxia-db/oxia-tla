@@ -39,7 +39,7 @@ OldLog == <<[term |-> 1, offset |-> 1, value |-> NoOp],
 
 \* Fenced in term 1, with the old log up to an offset
 WithOldLog(offset) ==
-    [Fence(NotMember, 1) EXCEPT !.storage.log = SubSeq(OldLog, 1, offset)]
+    [AsFenced(NotMember, 1) EXCEPT !.storage.log = SubSeq(OldLog, 1, offset)]
 
 \* What was sent in term 1, and may still come. The Acks count for a survivor that leads
 OldMessages(leader) ==
@@ -63,9 +63,9 @@ MajorityIsLost ==
         /\ leader = Survivor => held = Len(OldLog)
         /\ state = [n \in Replicas |->
                CASE n = Newcomer -> NotMember
-                 [] n = leader   -> [Lead(WithOldLog(Len(OldLog)), {Members}) EXCEPT
+                 [] n = leader   -> [AsLeader(WithOldLog(Len(OldLog)), {Members}) EXCEPT
                                         !.storage.quorum_offset = Len(OldLog)]
-                 [] OTHER        -> Follow(WithOldLog(
+                 [] OTHER        -> AsFollower(WithOldLog(
                                         IF n = Survivor THEN held ELSE Len(OldLog)))]
         /\ messages = OldMessages(leader)
         /\ meta = [term |-> 1, leader |-> leader]

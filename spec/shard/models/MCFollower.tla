@@ -28,7 +28,7 @@ Init ==
           \E quorum_offset \in 0..Min(length, Len(LeaderLog)) :
              /\ SubSeq(log, 1, quorum_offset) = SubSeq(LeaderLog, 1, quorum_offset)
              /\ state = [n \in Replicas |->
-                            Follow([Fence(NotMember, 2) EXCEPT
+                            AsFollower([AsFenced(NotMember, 2) EXCEPT
                                        !.storage = [log           |-> SubSeq(log, 1, length),
                                                     quorum_offset |-> quorum_offset]])]
     /\ messages = Appends(2, LeaderLog, 0..3) \union Appends(1, OldLeaderLog, 0..1)

@@ -9,6 +9,6 @@ AnswerAsLeader(n) ==
            \/ m.term = state[n].term /\ state[n].role = "Fenced"
         /\ IF IsLeader(n)
            THEN UNCHANGED state
-           ELSE state' = [state EXCEPT ![n] = Fence(@, m.term)]
+           ELSE state' = [state EXCEPT ![n] = AsFenced(@, m.term)]
         /\ Send(NewTermResponseMessage(n, m.term)))
 ====

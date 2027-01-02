@@ -18,8 +18,10 @@ vars == <<state, messages>>
 
 Init ==
     /\ state = [n \in Replicas |->
-                   LET fenced == Fence(NotMember, 1)
-                   IN IF n = TheLeader THEN Lead(fenced, Ensembles) ELSE Follow(fenced)]
+                   LET fenced == AsFenced(NotMember, 1)
+                   IN IF n = TheLeader
+                      THEN AsLeader(fenced, Ensembles)
+                      ELSE AsFollower(fenced)]
     /\ messages = {WriteMessage(value) : value \in Values}
 
 \* A log has each value once at most
