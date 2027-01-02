@@ -64,6 +64,12 @@ WithEntry(s, value) ==
 \* The log has an entry for the write of the message already
 HasWrite(log, m) == \E i \in 1..Len(log) : log[i].value = m.value
 
+EndsWithTransfer(log) == log # <<>> /\ log[Len(log)].value = TransferValue
+
+\* Once a leader handed over, it only replicates what it has. For a client it leads no more
+\* (Transfer)
+Serves(n) == IsLeader(n) /\ ~EndsWithTransfer(Log(n))
+
 (***************************************************************************)
 (* The leader appends a write once, also when its message comes again.     *)
 (* Say a client writes x = 1, and then x = 2, and both are answered. A     *)
@@ -71,7 +77,7 @@ HasWrite(log, m) == \E i \in 1..Len(log) : log[i].value = m.value
 (* the ID of its write, so the next leader finds it in its log too.        *)
 (***************************************************************************)
 HandleWrite(n) ==
-    /\ IsLeader(n)
+    /\ Serves(n)
     /\ Receive(LAMBDA m :
           /\ m.type = "Write"
           /\ ~HasWrite(Log(n), m)
@@ -133,11 +139,12 @@ AdvanceQuorumOffset(n, offset) ==
 
 \* A write is answered once its entry can't be lost: up to the quorum offset. It may be an
 \* entry of an earlier term too. The leader doesn't know whether it was answered, and the
-\* client may have sent the Write again. No client waits for a no-op.
+\* client may have sent the Write again. No client waits
+\* for a no-op or a transfer.
 Answer(n, offset) ==
     /\ IsLeader(n)
     /\ offset \in 1..QuorumOffset(n)
-    /\ Log(n)[offset].value # NoOp
+    /\ Log(n)[offset].value \in Values
     /\ Send(WriteResponseMessage(Log(n)[offset]))
     /\ UNCHANGED state
 
@@ -159,7 +166,7 @@ AcknowledgedIsHeld ==
 \* broadcast: a replica delivers a value once at most. Each term has its own no-op.
 AppendedOnce ==
     \A n \in Replicas : \A i, j \in 1..Len(Log(n)) :
-        Log(n)[i].value = Log(n)[j].value /\ Log(n)[i].value # NoOp => i = j
+        Log(n)[i].value \in Values /\ Log(n)[i].value = Log(n)[j].value => i = j
 
 \* The replicas that have the entry, whether the leader knows it or not
 Holders(entry) ==
