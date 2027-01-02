@@ -23,7 +23,7 @@ AllFollow ==
            IN IF n = OldLeader THEN AsLeader(fenced, {Ensemble}) ELSE AsFollower(fenced)]
     /\ messages = {GetStatusMessage(n) : n \in Ensemble}
     /\ StartTime
-    /\ meta = [term |-> 1, leader |-> OldLeader]
+    /\ meta = [term |-> 1, leader |-> OldLeader, features |-> {}]
     /\ ctl = [c \in Ctls |-> Idle(1)]
 
 ReplicaStep(n) ==

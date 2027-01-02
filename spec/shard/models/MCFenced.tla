@@ -40,22 +40,13 @@ NewTermResponses ==
                       /\ m.term = meta.term
                       /\ m.sender \in Ensemble}
 
-\* Each replica of the ensemble said that it supports the feature
-IsConfirmed(feature, responses) ==
-    \A n \in Ensemble : \E m \in responses : m.sender = n /\ feature \in m.supported
-
-\* ctl may send any list of confirmed features, also an old or a wrong one, and another one
-\* when it repeats the call. So all of them are sent, and the replica takes one
 NameLeaderFrom(responses) ==
     /\ meta.leader = NoLeader
     /\ IsEnough(responses)
     /\ \E candidate \in responses :
           /\ IsFittest(candidate, responses)
-          /\ candidate.features \subseteq candidate.supported
           /\ meta' = [meta EXCEPT !.leader = candidate.sender]
-          /\ messages' = messages \union
-                {BecomeLeaderMessage(candidate.sender, meta.term, Ensemble, features) :
-                    features \in SUBSET {f \in Features : IsConfirmed(f, responses)}}
+          /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble, {}))
     /\ UNCHANGED state
 
 \* ctl chooses from some responses, as others may be lost

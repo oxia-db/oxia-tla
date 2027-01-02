@@ -15,7 +15,7 @@ Init ==
     /\ state = [n \in Replicas |-> NotMember]
     /\ messages = {GetStatusMessage(n) : n \in Ensemble}
     /\ StartTime
-    /\ meta = [term |-> 0, leader |-> NoLeader]
+    /\ meta = [term |-> 0, leader |-> NoLeader, features |-> {}]
     /\ ctl = [c \in Ctls |-> Idle(0)]
 
 \* Replaces HasWaited
@@ -46,7 +46,8 @@ MessagesOK == messages \subseteq FollowerMessages \union LeaderMessages \union F
 -----------------------------------------------------------------------------
 (* Fewer states                                                            *)
 
-\* Somebody can still take the message, or an invariant looks at it
+\* Somebody can still take the message, or an invariant looks at it. ctl takes one
+\* NewTermResponse of each replica, and another one may tell of another version
 IsStillNeeded(m) ==
     CASE m.type = "Append" ->
             \E n \in Replicas : state[n].term <= m.term
@@ -56,11 +57,14 @@ IsStillNeeded(m) ==
             \E n \in Leaders : /\ m.term = state[n].term
                                /\ state[n].quorum.acknowledged[m.sender] < m.offset
       [] m.type = "NewTermResponse" ->
-            \E c \in Ctls : ctl[c].phase = "Electing" /\ ctl[c].term = m.term
+            \E c \in Ctls :
+                /\ ctl[c].phase = "Electing" /\ ctl[c].term = m.term
+                /\ \A other \in DOMAIN ctl[c].arrived : other.sender # m.sender
       [] m.type = "BecomeLeaderResponse" ->
             m.term = meta.term
       [] m.type = "GetStatusResponse" ->
-            m.role = "Leader" /\ m.term = meta.term /\ meta.leader = NoLeader
+            /\ m.role = "Leader" /\ m.term = meta.term
+            /\ meta.leader = NoLeader \/ m.features # meta.features
       [] OTHER -> TRUE
 
 View == <<state, meta, ctl, {m \in messages : IsStillNeeded(m)}, QuorumEntries>>

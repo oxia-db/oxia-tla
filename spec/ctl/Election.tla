@@ -48,8 +48,22 @@
 (* got the whole ensemble, and sends its Appends to all of it: a late      *)
 (* replica joins with one of these (HandleNewLeader).                      *)
 (*                                                                         *)
-(* Not here: how ctl finds out that a leader may be lost, a change of the  *)
-(* ensemble, and more than one shard.                                      *)
+(* AN ELECTION TURNS FEATURES ON. ctl sends with BecomeLeader the ones to  *)
+(* add, and only those that each replica of the ensemble confirmed in this *)
+(* fence. If one didn't answer, it adds none, and the election goes on. To *)
+(* turn a feature on while the shard is healthy, ctl starts a new term.    *)
+(*                                                                         *)
+(* META KNOWS WHAT IS ON FROM THE LEADER, which tells it in its status, up *)
+(* to its quorum offset. What ctl sent may not be on yet, also when the    *)
+(* replica answers that it leads: as long as no majority has its no-op, it *)
+(* may be lost, and the features with it. Clients will rely on meta, so    *)
+(* what is there has to stay on.                                           *)
+(*                                                                         *)
+(* If a feature is on, and a majority goes back to an older version, the   *)
+(* shard waits until they are upgraded again.                              *)
+(*                                                                         *)
+(* Not here: how ctl finds out that a leader may be lost, which features   *)
+(* it wants, a change of the ensemble, and more than one shard.            *)
 (*                                                                         *)
 (* System model: as in LinearRead. Any ctl may stop at any time, and come  *)
 (* back. meta is a store that is never lost, e.g. a ConfigMap of           *)
@@ -64,7 +78,8 @@ CONSTANTS
     NoLeader
 
 VARIABLES
-    meta,   \* what is stored: the term, and its leader once one is known
+    meta,   \* what is stored: the term, its leader once one is known, and the features
+            \* that ctl knows to be on
     ctl     \* [Ctls -> what it has in memory]
 
 (***************************************************************************)
@@ -91,10 +106,12 @@ Picked(term) == [phase |-> "Picked", term |-> term]
 (* If the write is refused, the ctl starts from meta again, which is the   *)
 (* same as a restart (RestartCtl). So does one that gets no answer to its  *)
 (* write: it can't know whether the term in meta is its own.               *)
+(*                                                                         *)
+(* The features in meta stay: what is on stays on in the next term.        *)
 (***************************************************************************)
 NewTerm(c) ==
     /\ meta.term = ctl[c].term
-    /\ meta' = [term |-> meta.term + 1, leader |-> NoLeader]
+    /\ meta' = [meta EXCEPT !.term = @ + 1, !.leader = NoLeader]
     /\ ctl' = [ctl EXCEPT ![c] = Electing(meta.term + 1)]
     /\ UNCHANGED <<state, messages, now>>
 
@@ -119,35 +136,52 @@ HandleNewTermResponse(c) ==
                             IF answer = m THEN now ELSE @[answer]]])
     /\ UNCHANGED <<meta, state, messages, now>>
 
-\* One leader for a term: the ctl isn't Electing any more
+\* Each replica of the ensemble said in this fence that it supports the feature
+IsConfirmed(feature, responses) ==
+    \A n \in Ensemble : \E m \in responses : m.sender = n /\ feature \in m.supported
+
+(***************************************************************************)
+(* One leader for a term: the ctl isn't Electing any more.                 *)
+(*                                                                         *)
+(* A replica that doesn't support what is on by its log couldn't lead, or  *)
+(* take the entries of a leader with the same features. Its answer doesn't *)
+(* count, as if it never came.                                             *)
+(*                                                                         *)
+(* ctl adds any of the confirmed features. Which ones it wants is only a   *)
+(* calculation. It may forget one that is on, e.g. after a restart: the    *)
+(* leader keeps what is on by its log (TermFeatures).                      *)
+(***************************************************************************)
 PickLeader(c) ==
     /\ ctl[c].phase = "Electing"
-    /\ LET responses == DOMAIN ctl[c].arrived
+    /\ LET responses == {m \in DOMAIN ctl[c].arrived : m.features \subseteq m.supported}
+           confirmed == {feature \in Features : IsConfirmed(feature, responses)}
        IN /\ IsEnough(responses)
           /\ HasWaited(responses, ctl[c].arrived)
-          /\ \E candidate \in responses :
+          /\ \E candidate \in responses, features \in SUBSET confirmed :
                 /\ IsFittest(candidate, responses)
-                /\ Send(BecomeLeaderMessage(candidate.sender, ctl[c].term, Ensemble, {}))
+                /\ Send(BecomeLeaderMessage(candidate.sender, ctl[c].term, Ensemble, features))
     /\ ctl' = [ctl EXCEPT ![c] = Picked(ctl[c].term)]
     /\ UNCHANGED <<meta, state, now>>
 
 \* The sender of the message leads the term of the message. ctl writes that to meta, only
-\* if meta has that term. If it is refused, a newer term is there, and ctl starts from meta
-KeepLeader(c, m) ==
+\* if meta has that term. If it is refused, a newer term is there, and ctl starts from meta.
+\* It only adds to the features, as the message may be an old one that tells less
+KeepLeader(c, m, features) ==
     /\ meta.term = m.term
-    /\ meta' = [meta EXCEPT !.leader = m.sender]
+    /\ meta' = [meta EXCEPT !.leader = m.sender, !.features = @ \union features]
     /\ ctl' = [ctl EXCEPT ![c] = Idle(m.term)]
 
-\* A ctl that stops before this step is as one that never got the answer
+\* A ctl that stops before this step is as one that never got the answer. The answer says
+\* nothing about the features
 HandleBecomeLeaderResponse(c) ==
     /\ ctl[c].phase = "Picked"
     /\ Receive(LAMBDA m :
           /\ m.type = "BecomeLeaderResponse"
           /\ m.term = ctl[c].term
-          /\ KeepLeader(c, m))
+          /\ KeepLeader(c, m, {}))
     /\ UNCHANGED <<state, messages, now>>
 
-\* At any time. The replicas tell their term and their role
+\* At any time. The replicas tell their term, their role and the features that are on
 GetStatus(c) ==
     /\ messages' = messages \union {GetStatusMessage(n) : n \in Ensemble}
     /\ UNCHANGED <<meta, ctl, state, now>>
@@ -159,7 +193,7 @@ HandleGetStatusResponse(c) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "GetStatusResponse"
           /\ m.role = "Leader"
-          /\ KeepLeader(c, m))
+          /\ KeepLeader(c, m, m.features))
     /\ UNCHANGED <<state, messages, now>>
 
 \* It knows only what is in meta
@@ -171,7 +205,7 @@ RestartCtl(c) ==
 (* What must always hold, with all that Fenced has                         *)
 
 CtlOK ==
-    /\ meta \in [term: Nat, leader: Replicas \union {NoLeader}]
+    /\ meta \in [term: Nat, leader: Replicas \union {NoLeader}, features: SUBSET Features]
     /\ \A c \in Ctls :
           \/ ctl[c] \in [phase: {"Idle", "Picked"}, term: Nat]
           \/ /\ ctl[c].phase = "Electing"
@@ -187,6 +221,25 @@ TermsAreFromMeta == \A n \in Replicas : state[n].term <= meta.term
 LeaderInMetaLed ==
     meta.leader # NoLeader =>
         BecomeLeaderResponseMessage(meta.leader, meta.term) \in messages
+
+\* Clients may rely on the features in meta: each leader since then has them on
+FeaturesInMetaStayOn ==
+    \A n \in Leaders :
+        state[n].term >= meta.term => meta.features \subseteq FeaturesOn(Log(n))
+
+FeaturesInMetaOnlyGrow == [][meta.features \subseteq meta'.features]_meta
+
+\* When ctl sends a feature, each replica of the ensemble has said in this fence that it
+\* supports it. Safety doesn't need this, as a replica checks for itself. But one that
+\* doesn't support the feature could follow no more
+SentIsConfirmed ==
+    [][\A m \in messages' \ messages : m.type = "BecomeLeader" =>
+          \A n \in Ensemble, feature \in m.features :
+              \E answer \in messages :
+                  /\ answer.type = "NewTermResponse"
+                  /\ answer.term = m.term
+                  /\ answer.sender = n
+                  /\ feature \in answer.supported]_messages
 
 \* So no read misses what a newer leader has answered
 OneLease ==

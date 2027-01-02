@@ -49,7 +49,7 @@
 (*   - it names the leader only once the last Ack of each of these         *)
 (*     replicas is long enough ago (LinearRead);                           *)
 (*   - it sends only features that each replica of the ensemble said for   *)
-(*     this term that it supports, and doesn't choose one that doesn't     *)
+(*     this term that it supports, and doesn't count one that doesn't      *)
 (*     support what is on by its log.                                      *)
 (*                                                                         *)
 (* Not here: the steps of ctl, which keep these rules (spec/ctl/Election). *)
@@ -87,9 +87,11 @@ BecomeLeaderResponseMessage(n, term) ==
 
 GetStatusMessage(n) == [type |-> "GetStatus", receiver |-> n]
 
+\* Only the features that stay on: no entry up to the quorum offset is lost
 GetStatusResponseMessage(n) ==
     [type |-> "GetStatusResponse", term |-> state[n].term, sender |-> n,
-     role |-> state[n].role]
+     role |-> state[n].role,
+     features |-> FeaturesOn(SubSeq(Log(n), 1, QuorumOffset(n)))]
 
 FencedMessages ==
     [type: {"NewTerm"}, term: Nat, receiver: Replicas]
@@ -105,7 +107,7 @@ FencedMessages ==
     [type: {"GetStatus"}, receiver: Replicas]
     \union
     [type: {"GetStatusResponse"}, term: Nat, sender: Replicas,
-     role: {"NotMember", "Fenced", "Follower", "Leader"}]
+     role: {"NotMember", "Fenced", "Follower", "Leader"}, features: SUBSET Features]
 
 -----------------------------------------------------------------------------
 
@@ -181,7 +183,7 @@ HandleBecomeLeader(n) ==
            \/ IsLeader(n) /\ UNCHANGED state
         /\ Send(BecomeLeaderResponseMessage(n, m.term)))
 
-\* It only tells its term and its role. Both may have changed when ctl takes the answer
+\* It only tells how it is now. That may have changed when ctl takes the answer
 HandleGetStatus(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "GetStatus"

@@ -1,6 +1,6 @@
----- MODULE MutantFeaturesNotInLog ----
+---- MODULE MutantElectionFeaturesNotInLog ----
 \* Only the leader knows the features, from ctl: the entry that it sends has none
-EXTENDS MCFeatures
+EXTENDS MCElectionFeatures
 SendWithoutFeatures(n, offset) ==
     /\ IsLeader(n)
     /\ offset \in 1..Len(Log(n))

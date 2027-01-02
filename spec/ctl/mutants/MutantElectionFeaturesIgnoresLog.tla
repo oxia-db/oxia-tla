@@ -1,6 +1,6 @@
----- MODULE MutantFeaturesIgnoresLog ----
+---- MODULE MutantElectionFeaturesIgnoresLog ----
 \* A replica looks only at the features of the entry, and not at what is on by its log
-EXTENDS MCFeatures
+EXTENDS MCElectionFeatures
 LookAtEntry(n) ==
     /\ n \in Followers
     /\ Receive(LAMBDA m :
