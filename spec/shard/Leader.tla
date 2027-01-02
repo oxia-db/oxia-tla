@@ -57,9 +57,10 @@ IsMajorityOfEach(replicas, ensembles) ==
 IsLeader(n) == state[n].role = "Leader"
 
 \* The state with one more entry in its log, at the end and of its term
-WithEntry(s, value) ==
+WithEntry(s, value, features) ==
     [s EXCEPT !.storage.log =
-        Append(@, [term |-> s.term, offset |-> Len(@) + 1, value |-> value])]
+        Append(@, [term |-> s.term, offset |-> Len(@) + 1, value |-> value,
+                   features |-> features])]
 
 \* The log has an entry for the write of the message already
 HasWrite(log, m) == \E i \in 1..Len(log) : log[i].value = m.value
@@ -75,7 +76,7 @@ HandleWrite(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "Write"
           /\ ~HasWrite(Log(n), m)
-          /\ state' = [state EXCEPT ![n] = WithEntry(@, m.value)])
+          /\ state' = [state EXCEPT ![n] = WithEntry(@, m.value, {})])
     /\ UNCHANGED messages
 
 (***************************************************************************)

@@ -7,6 +7,6 @@ LeadAgain(n) ==
           /\ m.type = "BecomeLeader"
           /\ m.receiver = n
           /\ m.term = state[n].term
-          /\ state' = [state EXCEPT ![n] = AsLeader(WithEntry(@, NoOp), {m.ensemble})]
+          /\ state' = [state EXCEPT ![n] = AsLeader(WithEntry(@, NoOp, {}), {m.ensemble})]
           /\ Send(BecomeLeaderResponseMessage(n, m.term)))
 ====

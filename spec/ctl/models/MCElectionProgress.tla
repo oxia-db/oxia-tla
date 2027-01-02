@@ -21,10 +21,11 @@ Leads(n) == IsLeader(n) /\ state[n].term = meta.term
 
 TermOneStarted ==
     \E old \in Replicas :
-        LET fenced == WithEntry(AsFenced(NotMember, 1), NoOp)
+        LET fenced == WithEntry(AsFenced(NotMember, 1), NoOp, {})
         IN /\ \E role \in {fenced, AsLeader(fenced, {Ensemble})} :
                  state = [n \in Replicas |-> IF n = old THEN role ELSE NotMember]
-           /\ \E leader \in {old, NoLeader} : meta = [term |-> 1, leader |-> leader]
+           /\ \E leader \in {old, NoLeader} :
+                 meta = [term |-> 1, leader |-> leader, features |-> {}]
            /\ messages = {}
            /\ StartTime
            /\ ctl = [c \in Ctls |-> Idle(1)]

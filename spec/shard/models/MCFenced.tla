@@ -46,7 +46,7 @@ NameLeaderFrom(responses) ==
     /\ \E candidate \in responses :
           /\ IsFittest(candidate, responses)
           /\ meta' = [meta EXCEPT !.leader = candidate.sender]
-          /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble))
+          /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble, {}))
     /\ UNCHANGED state
 
 \* ctl chooses from some responses, as others may be lost

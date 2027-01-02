@@ -19,11 +19,11 @@ ASSUME Lease = Wait  \* LeaseView needs it
 
 AllFollow ==
     /\ state = [n \in Replicas |->
-           LET fenced == WithEntry(AsFenced(NotMember, 1), NoOp)
+           LET fenced == WithEntry(AsFenced(NotMember, 1), NoOp, {})
            IN IF n = OldLeader THEN AsLeader(fenced, {Ensemble}) ELSE AsFollower(fenced)]
     /\ messages = {GetStatusMessage(n) : n \in Ensemble}
     /\ StartTime
-    /\ meta = [term |-> 1, leader |-> OldLeader]
+    /\ meta = [term |-> 1, leader |-> OldLeader, features |-> {}]
     /\ ctl = [c \in Ctls |-> Idle(1)]
 
 ReplicaStep(n) ==
