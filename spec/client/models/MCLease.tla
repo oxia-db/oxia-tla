@@ -7,10 +7,10 @@
 (*   r1      NoOp              still leads term 1, and never got x         *)
 (*   r2      NoOp  NoOp  x     leads term 2                                *)
 (*                                                                         *)
-(* r2 must not show x to a client while r1 has its lease, whether by the   *)
-(* answer to the write or to a read. So one read is sent after the write   *)
-(* was answered, and another one after a first read. The model ends with   *)
-(* the answer to either.                                                   *)
+(* r2 must not lead while r1 has its lease: it could show x to a client,   *)
+(* by the answer to the write or to a read. So one read is sent after the  *)
+(* write was answered, and another one after a first read. The model ends  *)
+(* with the answer to either.                                              *)
 (*                                                                         *)
 (* It starts when all follow r1. MCRead has the start before that. The     *)
 (* steps are those of MCFencedThreeTerms, which has fewer states. Each     *)
@@ -22,15 +22,16 @@
 (*   - To say yes doesn't only add, whatever the heartbeat was sent for:   *)
 (*     the next leader waits longer. So it may come at any time, or never. *)
 (*     Another yes of the same replica before the next tick only adds.     *)
-(*   - An answer to a write comes at once, but after the wait.             *)
-(*   - ctl still goes on as soon as it can. A replica may take a NewTerm   *)
-(*     much later, and one more answer only makes the wait longer.         *)
+(*   - ctl names a leader as soon as it has waited. One named later is as  *)
+(*     one that takes its BecomeLeader later. One more answer meanwhile    *)
+(*     can only matter if that replica is named, and ctl can also name it  *)
+(*     from a majority without one of the others.                          *)
 (*   - A restart matters also when no entry is lost, as the replica        *)
 (*     doesn't know its last yes any more. So a follower that said yes may *)
 (*     restart, and then elect the new leader.                             *)
 (*                                                                         *)
-(* An answer to a read may come at any time, or never (MCRead). A wait     *)
-(* only makes the answer to a write later, so MCWrite still holds.         *)
+(* An answer to a read may come at any time, or never (MCRead). A wait of  *)
+(* ctl only makes an election later, so MCWrite still holds.               *)
 (***************************************************************************)
 EXTENDS MCFencedThreeTerms, Read, TLC
 
@@ -113,6 +114,12 @@ Restarts(n) ==
     /\ QuorumOffset(n)' = QuorumOffset(n)
     /\ UNCHANGED meta
 
+NamesLeader ==
+    /\ \E responses \in SUBSET NewTermResponses :
+          /\ HasWaited(responses)
+          /\ NameLeaderFrom(responses)
+    /\ UNCHANGED <<now, last_yes>>
+
 LeaseNext ==
     LET same == UNCHANGED <<now, last_yes>>
         adding == {n \in Replicas : ENABLED (same /\ Adds(n))}
@@ -120,10 +127,14 @@ LeaseNext ==
        /\ IF ENABLED AddsMessage THEN AddsMessage
           ELSE IF adding # {} THEN \E n \in {CHOOSE n \in adding : TRUE} : same /\ Adds(n)
           ELSE IF meta.leader # NoLeader /\ meta.term < LastTerm THEN StartElection /\ same
-          ELSE IF meta.leader = NoLeader /\ IsEnough(NewTermResponses) THEN NameLeader /\ same
+          ELSE IF ENABLED NamesLeader THEN NamesLeader
           ELSE \/ now < LastTick /\ Tick /\ UNCHANGED meta
                \/ AnswersOnce
-               \/ \E n \in Replicas : (Chooses(n) /\ same) \/ SaysYes(n) \/ Restarts(n)
+               \/ \E n \in Replicas :
+                    \* A restart also changes last_yes, so it is in Restarts
+                    \/ Chooses(n) /\ ~Restart(n) /\ same
+                    \/ SaysYes(n)
+                    \/ Restarts(n)
 
 WithNoOp == [WithEntry(Fence(NotMember, 1), NoOp) EXCEPT !.storage.quorum_offset = 1]
 
@@ -131,7 +142,7 @@ WithNoOp == [WithEntry(Fence(NotMember, 1), NoOp) EXCEPT !.storage.quorum_offset
 AllFollow ==
     /\ state = [n \in Replicas |->
            IF n = OldLeader THEN Lead(WithNoOp, {Ensemble}) ELSE Follow(WithNoOp)]
-    /\ messages = {BecomeLeaderMessage(OldLeader, 1, Ensemble, 0)}
+    /\ messages = {}
     /\ meta = [term |-> 1, leader |-> OldLeader]
     /\ StartTime
 

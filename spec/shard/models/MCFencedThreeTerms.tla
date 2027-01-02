@@ -28,9 +28,6 @@ IsOutdated(m) ==
 EagerView ==
     <<state, meta, {m \in messages : IsStillNeeded(m) /\ ~IsOutdated(m)}, QuorumEntries>>
 
-\* A name of its own, as the leader may have to wait first (MCLease)
-AnswerWhenAllowed(n, offset) == Answer(n, offset)
-
 \* A step that only adds, and changes something. The quorum offset of a leader waits for a
 \* choice when it goes to a write: the leader could lose the write until then. It can't
 \* lose its no-op.
@@ -40,7 +37,7 @@ Adds(n) ==
           /\ \/ HandleAck(n)
              \/ \E offset \in 1..Len(Log(n)) :
                    \/ SendEntry(n, offset)
-                   \/ AnswerWhenAllowed(n, offset)
+                   \/ Answer(n, offset)
                    \/ Log(n)[offset].value = NoOp /\ AdvanceQuorumOffset(n, offset)
        \* It has the entry, so it only learns the quorum offset and sends an Ack
        \/ HandleAppend(n) /\ Log(n)' = Log(n)
@@ -56,10 +53,7 @@ Chooses(n) ==
        \/ HandleAppend(n)
        \/ IsLeader(n) /\ HandleWrite(n)
        \/ IsLeader(n) /\ \E offset \in 1..Len(Log(n)) : AdvanceQuorumOffset(n, offset)
-
-LosesEntry(n) ==
-    /\ UNCHANGED meta
-    /\ Restart(n) /\ Log(n)' # Log(n) /\ QuorumOffset(n)' = QuorumOffset(n)
+       \/ Restart(n) /\ Log(n)' # Log(n) /\ QuorumOffset(n)' = QuorumOffset(n)
 
 IsElectionOver == meta.term = 0 \/ meta.leader # NoLeader
 
@@ -68,7 +62,7 @@ EagerNext ==
     IN CASE adding # {} -> \E n \in {CHOOSE n \in adding : TRUE} : Adds(n)
          [] adding = {} /\ IsElectionOver /\ meta.term < LastTerm -> StartElection
          [] adding = {} /\ ~IsElectionOver /\ IsEnough(NewTermResponses) -> NameLeader
-         [] OTHER -> \E n \in Replicas : Chooses(n) \/ LosesEntry(n)
+         [] OTHER -> \E n \in Replicas : Chooses(n)
 
 EagerSpec == Init /\ [][EagerNext]_vars
 
@@ -79,7 +73,7 @@ TermOneStarts(leader) ==
            IF n = leader
            THEN Lead(WithEntry(Fence(NotMember, 1), NoOp), {Replicas})
            ELSE NotMember]
-    /\ messages = {BecomeLeaderMessage(leader, 1, Replicas, 0)}
+    /\ messages = {}
     /\ meta = [term |-> 1, leader |-> leader]
 
 =============================================================================

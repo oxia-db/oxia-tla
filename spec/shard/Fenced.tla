@@ -45,8 +45,8 @@
 (*     their answers, and only those for this term;                        *)
 (*   - it chooses from the answers of a majority, by the best last entry;  *)
 (*   - it names one leader for a term, and gives it the ensemble;          *)
-(*   - it gives the leader the latest last_yes of these answers            *)
-(*     (LinearRead).                                                       *)
+(*   - it names the leader only once Wait has passed since the latest      *)
+(*     last_yes of these answers (LinearRead).                             *)
 (*                                                                         *)
 (* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
 (* replica takes the place of a lost one.                                  *)
@@ -73,9 +73,8 @@ NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
      last_entry |-> LastOf(Log(n)), last_yes |-> LastYes(n)]
 
-BecomeLeaderMessage(n, term, ensemble, last_yes) ==
-    [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble,
-     last_yes |-> last_yes]
+BecomeLeaderMessage(n, term, ensemble) ==
+    [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
 
 FencedMessages ==
     [type: {"NewTerm"}, term: Nat, receiver: Replicas]
@@ -83,8 +82,7 @@ FencedMessages ==
     [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId,
      last_yes: Nat]
     \union
-    [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas,
-     last_yes: Nat]
+    [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas]
 
 -----------------------------------------------------------------------------
 

@@ -1,5 +1,5 @@
 ---- MODULE MutantLeaseEarliestYes ----
-\* ctl gives the new leader the earliest last yes
+\* ctl waits from the earliest last yes, not from the latest
 EXTENDS MCLease
-Earliest(times) == CHOOSE time \in times : \A other \in times : time <= other
+WaitsFromEarliest(responses) == \E m \in responses : now - m.last_yes >= Wait
 ====

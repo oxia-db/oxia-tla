@@ -52,20 +52,17 @@ IsFittest(candidate, responses) ==
         \/ /\ candidate.last_entry.term = other.last_entry.term
            /\ candidate.last_entry.offset >= other.last_entry.offset
 
-\* The new leader waits from the latest last_yes (LinearRead). They are all 0 without leases
-Latest(times) == CHOOSE time \in times : \A other \in times : other <= time
+NameLeaderFrom(responses) ==
+    /\ meta.leader = NoLeader
+    /\ IsEnough(responses)
+    /\ \E candidate \in responses :
+          /\ IsFittest(candidate, responses)
+          /\ meta' = [meta EXCEPT !.leader = candidate.sender]
+          /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble))
+    /\ UNCHANGED state
 
 \* ctl chooses from some responses, as others may be lost
-NameLeader ==
-    /\ meta.leader = NoLeader
-    /\ \E responses \in SUBSET NewTermResponses :
-          /\ IsEnough(responses)
-          /\ \E candidate \in responses :
-                /\ IsFittest(candidate, responses)
-                /\ meta' = [meta EXCEPT !.leader = candidate.sender]
-                /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble,
-                                            Latest({m.last_yes : m \in responses})))
-    /\ UNCHANGED state
+NameLeader == \E responses \in SUBSET NewTermResponses : NameLeaderFrom(responses)
 
 -----------------------------------------------------------------------------
 

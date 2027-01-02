@@ -6,7 +6,7 @@
 (* read, and gives the leader a lease: for a while it answers each read at *)
 (* once.                                                                   *)
 (*                                                                         *)
-(*   client            leader             followers                         *)
+(*   client            leader             followers                        *)
 (*     |---- Read ------>| has no lease        |                           *)
 (*     |                 |----- Heartbeat ---->| still follows it in this  *)
 (*     |                 |<-HeartbeatResponse--| term: says yes            *)
@@ -17,34 +17,38 @@
 (* The leader also sends heartbeats at an interval, so that it seldom runs *)
 (* out of its lease. The life of a lease:                                  *)
 (*                                                                         *)
-(*   none     a new leader has none, and answers nobody until it waited    *)
+(*   none     a new leader has none until a majority says yes. A read      *)
+(*            sends a heartbeat meanwhile                                  *)
 (*   held     a majority said yes. It lasts for the time Lease from when   *)
 (*            the heartbeat was SENT, and not from when the answers came   *)
 (*   renewed  a majority said yes to a later heartbeat: it ends later      *)
-(*   over     the time ran out. A read sends a heartbeat, as above, and    *)
-(*            the yes of a majority gives a lease again                    *)
+(*   over     the time ran out. It is as with none, until a majority says  *)
+(*            yes again                                                    *)
 (*   gone     the replica was fenced, or restarted: it leads this term no  *)
 (*            more                                                         *)
 (*                                                                         *)
 (* The lease is no variable: HasLease works it out from the answers and    *)
 (* the time, so there is no state to keep right.                           *)
 (*                                                                         *)
-(* A NEW LEADER WAITS, as an old one may still have its lease. Each        *)
-(* replica remembers when it last said yes, to any leader, also while it   *)
-(* leads itself. It tells ctl in its NewTermResponse. ctl takes the latest *)
-(* time from the answers of a majority, and the new leader waits from      *)
-(* there. Any two majorities share a replica, so one that said yes for the *)
-(* lease also told ctl, and then says yes to that leader no more. If it is *)
-(* the old leader itself, it is fenced, and its lease is gone. This covers *)
-(* each leader so far, not only the last one.                              *)
+(* CTL WAITS BEFORE IT NAMES A NEW LEADER, as an old one may still have    *)
+(* its lease. Each replica remembers when it last said yes, to any leader, *)
+(* also while it leads itself. It tells ctl in its NewTermResponse. ctl    *)
+(* waits from the latest time in the answers of a majority. Any two        *)
+(* majorities share a replica, so one that said yes for the lease also     *)
+(* told ctl, and then says yes to that leader no more. If it is the old    *)
+(* leader itself, it is fenced, and its lease is gone. This covers each    *)
+(* leader so far, not only the last one. If ctl restarts, it fences again, *)
+(* and the replicas still know their times.                                *)
 (*                                                                         *)
 (* Time here is real time. A real replica only has a clock, which may run  *)
-(* too slow or too fast, and shows another time than the others. So a real *)
-(* message says how long ago the yes was. If it takes long to arrive, the  *)
-(* leader only waits longer. How wrong a clock may run is in the           *)
-(* constants. Say, as in TiKV, that a leader counts 9 s for its lease, and *)
-(* a new one waits 10 s. Lease is how long the 9 s last on the slowest     *)
-(* clock, and Wait how long the 10 s last on the fastest one.              *)
+(* too slow or too fast, and shows another time than the others. So it     *)
+(* tells ctl how long ago its last yes was, and ctl counts that back on    *)
+(* its own clock from when the answer arrived. No two clocks are compared, *)
+(* only their speed matters, and a slow message only makes ctl wait        *)
+(* longer. How wrong a clock may run is in the constants. Say, as in TiKV, *)
+(* that a leader counts 9 s for its lease, and ctl waits 10 s. Lease is    *)
+(* how long the 9 s last on the slowest clock, and Wait how long the 10 s  *)
+(* last on the fastest one.                                                *)
 (*                                                                         *)
 (* Not here: one message with the heartbeats of many shards, and whether   *)
 (* what the clients see is linear (spec/client).                           *)
@@ -55,17 +59,17 @@
 (***************************************************************************)
 EXTENDS Fenced
 
-\* With both 0 there are no leases, and nobody waits: each read asks a majority
+\* With both 0 there are no leases, and ctl doesn't wait: each read asks a majority
 CONSTANTS
     Lease,  \* the longest that a lease lasts, in real time
-    Wait    \* the shortest that a new leader waits after the last yes, in real time
+    Wait    \* the shortest that ctl waits after the last yes, in real time
 
 ASSUME Lease \in Nat /\ Wait \in Nat /\ Lease <= Wait
 
 VARIABLES
     now,      \* the real time, in ticks. Only Tick changes it
     last_yes  \* [Replicas -> the time when it last said yes to a heartbeat]. 0 is never:
-              \* now starts at Wait, so nobody waits for that
+              \* now starts at Wait, so ctl doesn't wait for that
 
 \* The read is an ID, which names it in the other messages
 ReadMessage(read) == [type |-> "Read", read |-> read]
@@ -118,6 +122,10 @@ RestartWithoutLastYes(n) ==
     /\ last_yes' = [last_yes EXCEPT ![n] = LastYesAfterRestart(n)]
     /\ UNCHANGED now
 
+\* When ctl may name a leader from these NewTermResponses: no lease of an earlier leader
+\* can last any more
+HasWaited(responses) == \A m \in responses : now - m.last_yes >= Wait
+
 -----------------------------------------------------------------------------
 
 \* The leader itself, and those that said yes in its term to a heartbeat that counts. It
@@ -144,14 +152,6 @@ HasLease(n) == MajoritySaidYes(n, LAMBDA m : IsRecent(m.sent))
 (***************************************************************************)
 MajorityFollows(n, read) == MajoritySaidYes(n, LAMBDA m : read \in m.reads)
 
-\* The leader looks at the BecomeLeader that made it the leader
-HasWaited(n) ==
-    \E m \in messages :
-        /\ m.type = "BecomeLeader"
-        /\ m.receiver = n
-        /\ m.term = state[n].term
-        /\ now - m.last_yes >= Wait
-
 (***************************************************************************)
 (* A new leader has every write that was answered in its log, but its      *)
 (* quorum offset may still be before them: a follower learns it late. Once *)
@@ -168,21 +168,13 @@ HandleRead(n) ==
           /\ Send(HeartbeatMessage(state[n].term, {m.read}, now)))
     /\ UNCHANGED <<state, now, last_yes>>
 
-\* A read has to wait too, also one that asks a majority. Else the new leader could return
-\* a write, and the old one could then answer a later read without it.
 AnswerRead(n) ==
     /\ IsLeader(n)
-    /\ HasWaited(n)
     /\ QuorumOffsetIsOfOwnTerm(n)
     /\ Receive(LAMBDA m :
           /\ m.type = "Read"
           /\ HasLease(n) \/ MajorityFollows(n, m.read)
           /\ Send(ReadResponseMessage(m.read, SubSeq(Log(n), 1, QuorumOffset(n)))))
     /\ UNCHANGED <<state, now, last_yes>>
-
-AnswerWrite(n, offset) ==
-    /\ HasWaited(n)
-    /\ Answer(n, offset)
-    /\ UNCHANGED <<now, last_yes>>
 
 =============================================================================
