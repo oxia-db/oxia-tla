@@ -16,7 +16,8 @@ ASSUME
     /\ LastTerm = 2
     /\ IsMajority(Healthy, Replicas)
 
-E(offset, value) == [term |-> 1, offset |-> offset, value |-> value]
+E(offset, value) ==
+    [term |-> 1, offset |-> offset, value |-> value, features |-> {}]
 
 OldLogs == {<<E(1, NoOp)>>, <<E(1, NoOp), E(2, Value)>>}
 

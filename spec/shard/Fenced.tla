@@ -46,10 +46,13 @@
 (*   - it chooses from the answers of a majority, by the best last entry;  *)
 (*   - it names one leader for a term, and gives it the ensemble;          *)
 (*   - it names the leader only once the last Ack of each of these         *)
-(*     replicas is long enough ago (LinearRead).                           *)
+(*     replicas is long enough ago (LinearRead);                           *)
+(*   - it sends only features that each replica of the ensemble said for   *)
+(*     this term that it supports, and doesn't choose one that doesn't     *)
+(*     support what is on by its log.                                      *)
 (*                                                                         *)
 (* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
-(* replica takes the place of a lost one.                                  *)
+(* replica takes the place of a lost one, and which features ctl wants.    *)
 (*                                                                         *)
 (* System model: asynchronous, and replicas crash and recover, any number  *)
 (* of them and at any time. One that loses its disk takes no step any      *)
@@ -65,22 +68,26 @@ LastOf(log) == PreviousOf(log, Len(log) + 1)
 
 \* The answer to a NewTerm: the replica is fenced in the term. A real one syncs its log
 \* first, so a crash can't take the entry back. It tells how long ago its last Ack was,
-\* and not when, as ctl has another clock.
+\* and not when, as ctl has another clock. The features are those that are on by its log.
 NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
      last_entry |-> LastOf(Log(n)),
-     lease_elapsed |-> Time - LeaseStampOf(state[n])]
+     lease_elapsed |-> Time - LeaseStampOf(state[n]),
+     supported |-> SupportedOf(state[n]), features |-> FeaturesOn(Log(n))]
 
-BecomeLeaderMessage(n, term, ensemble) ==
-    [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
+\* The features are those to add
+BecomeLeaderMessage(n, term, ensemble, features) ==
+    [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble,
+     features |-> features]
 
 FencedMessages ==
     [type: {"NewTerm"}, term: Nat, receiver: Replicas]
     \union
     [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId,
-     lease_elapsed: Nat]
+     lease_elapsed: Nat, supported: SUBSET Features, features: SUBSET Features]
     \union
-    [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas]
+    [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas,
+     features: SUBSET Features]
 
 -----------------------------------------------------------------------------
 
@@ -104,6 +111,18 @@ HandleNewTerm(n) ==
         /\ Send(NewTermResponseMessage(n, m.term)))
 
 (***************************************************************************)
+(* WHAT IS ON STAYS ON. The features of a term are in its first entry, the *)
+(* no-op, and hold for all of its entries. The leader takes what is on by  *)
+(* its log, and adds what ctl sends. So ctl can turn nothing off, also     *)
+(* with an old list or an empty one.                                       *)
+(*                                                                         *)
+(* Say that f is on in term 1. If a majority has the no-op with f, each    *)
+(* later leader has it in its log, and f stays on. If only r1 has it, r2   *)
+(* and r3 may elect r2, and f is lost with that entry.                     *)
+(***************************************************************************)
+TermFeatures(log, m) == FeaturesOn(log) \union m.features
+
+(***************************************************************************)
 (* A leader starts with a no-op, an entry that no client wrote. Its quorum *)
 (* offset only goes to an entry of its own term (IsOfOwnTerm). Say it has  *)
 (* x of an earlier term, whose client waits for the answer. Without a new  *)
@@ -122,6 +141,9 @@ HandleNewTerm(n) ==
 (* Now x and y have the same term and offset, and nobody sees that they    *)
 (* differ: the Ack of r2 for x counts for y.                               *)
 (*                                                                         *)
+(* One that restarted with an older version after its answer may not       *)
+(* support the features of the term any more. It doesn't lead.             *)
+(*                                                                         *)
 (* A real replica answers, also when it leads already, or can't lead the   *)
 (* term any more. The answer only tells ctl to stop calling, or to start   *)
 (* the next term. No step here needs it, so it isn't here.                 *)
@@ -133,7 +155,10 @@ HandleBecomeLeader(n) ==
           /\ m.receiver = n
           /\ m.term = state[n].term
           /\ LastOf(Log(n)).term < state[n].term
-          /\ state' = [state EXCEPT ![n] = Lead(WithEntry(@, NoOp), {m.ensemble})])
+          /\ LET features == TermFeatures(Log(n), m)
+             IN /\ Supports(n, features)
+                /\ state' = [state EXCEPT ![n] =
+                                Lead(WithEntry(@, NoOp, features), {m.ensemble})])
     /\ UNCHANGED messages
 
 (***************************************************************************)
@@ -184,17 +209,22 @@ DurableOffsets(n) ==
 (* Its lease stamp isn't on disk either. It may have sent an Ack just      *)
 (* before the restart, so it takes the time of the restart.                *)
 (*                                                                         *)
+(* It may run another version now, a newer or an older one, so what it     *)
+(* supports may change.                                                    *)
+(*                                                                         *)
 (* A leader may also stop without a crash, e.g. when it can't reach a      *)
 (* majority. It is then as after a restart that lost nothing.              *)
 (***************************************************************************)
 Restart(n) ==
     /\ state[n] # NotMember
-    /\ \E durable_offset \in DurableOffsets(n), quorum_offset \in 0..QuorumOffset(n) :
+    /\ \E durable_offset \in DurableOffsets(n), quorum_offset \in 0..QuorumOffset(n),
+          supported \in SUBSET Features :
           state' = [state EXCEPT ![n] =
                        [Fence(@, @.term) EXCEPT
                            !.storage.log = SubSeq(@, 1, durable_offset),
                            !.storage.quorum_offset = quorum_offset,
-                           !.lease_stamp = Time]]
+                           !.lease_stamp = Time,
+                           !.supported = supported]]
     /\ UNCHANGED messages
 
 -----------------------------------------------------------------------------
@@ -219,6 +249,24 @@ LeaderHasQuorumEntries ==
         q.term <= state[n].term =>
             /\ q.entry.offset <= Len(Log(n))
             /\ Log(n)[q.entry.offset] = q.entry
+
+\* All replicas that have the first entry of a term have the same features for it
+FeaturesOfTermAgree ==
+    LET entries == UNION {{Log(n)[i] : i \in 1..Len(Log(n))} : n \in Replicas}
+    IN \A a, b \in {entry \in entries : entry.value = NoOp} :
+          a.term = b.term => a.features = b.features
+
+\* Once a feature is on up to a quorum offset, each later leader has it on
+FeaturesStayOn ==
+    \A n \in Leaders : \A q \in QuorumEntries :
+        q.term <= state[n].term => q.entry.features \subseteq FeaturesOn(Log(n))
+
+\* A replica supports what is on in the term of an entry when it takes the entry. Only a
+\* restart, which fences, changes a log without taking one.
+TakenIsSupported ==
+    [][\A n \in Replicas :
+         Log(n)' # Log(n) /\ state[n]'.role # "Fenced" =>
+            FeaturesOn(Log(n)') \subseteq state[n]'.supported]_state
 
 TermOnlyGrows == [][\A n \in Replicas : state[n]'.term >= state[n].term]_state
 

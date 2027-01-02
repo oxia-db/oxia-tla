@@ -10,7 +10,7 @@ CONSTANT TheFollower   \* the follower, in term 2
 vars == <<state, messages>>
 
 E(term, offset, value) ==
-    [term |-> term, offset |-> offset, value |-> value]
+    [term |-> term, offset |-> offset, value |-> value, features |-> {}]
 
 LeaderLog == <<E(1, 1, "a"), E(2, 2, "b"), E(2, 3, "c")>>
 

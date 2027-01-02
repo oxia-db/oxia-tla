@@ -164,7 +164,8 @@ LeaseNext ==
                     (Chooses(n) \/ ForgetsStamp(n)) /\ UNCHANGED now
        /\ NotesArrivals
 
-WithNoOp == [WithEntry(Fence(NotMember, 1), NoOp) EXCEPT !.storage.quorum_offset = 1]
+WithNoOp ==
+    [WithEntry(Fence(NotMember, 1), NoOp, {}) EXCEPT !.storage.quorum_offset = 1]
 
 \* The old leader leads term 1, and the others follow it
 AllFollow ==

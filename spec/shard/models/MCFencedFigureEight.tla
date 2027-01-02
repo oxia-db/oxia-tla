@@ -10,7 +10,8 @@ CONSTANTS
     Second,     \* leads term 2, elected with the third replica
     Value       \* the write
 
-E(term, offset, value) == [term |-> term, offset |-> offset, value |-> value]
+E(term, offset, value) ==
+    [term |-> term, offset |-> offset, value |-> value, features |-> {}]
 
 FirstLog == <<E(1, 1, NoOp), E(1, 2, Value)>>
 SecondLog == <<E(2, 1, NoOp)>>

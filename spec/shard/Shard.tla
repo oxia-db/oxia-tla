@@ -38,6 +38,10 @@ VARIABLE state  \* [Replicas -> States]
 \* time, and in any other no time passes
 Time == 0
 
+\* What only newer versions know, e.g. a new kind of entry (Fenced). A model with features
+\* replaces this, and in any other there are none
+Features == {}
+
 (***************************************************************************)
 (* The values of a role                                                    *)
 (***************************************************************************)
@@ -48,8 +52,10 @@ NoOp == "NoOp"
 ASSUME NoOp \notin Values
 
 \* The term is the one of the leader that wrote the entry, and it stays. The shard has a
-\* term of its own, the one that it is in now (States).
-Entry == [term: Nat, offset: Nat \ {0}, value: Values \union {NoOp}]
+\* term of its own, the one that it is in now (States). The first entry of a term has the
+\* features that are on in the term, and no other entry has any.
+Entry == [term: Nat, offset: Nat \ {0}, value: Values \union {NoOp},
+          features: SUBSET Features]
 
 \* The term and the offset name an entry
 EntryId == [term: Nat, offset: Nat]
@@ -96,24 +102,30 @@ StorageOf(s) == IF s = NotMember THEN EmptyStorage ELSE s.storage
 \* the Append, which is from the clock of the leader. 0 is never
 LeaseStampOf(s) == IF s = NotMember THEN 0 ELSE s.lease_stamp
 
+\* The features that the version of the replica supports. One without a storage starts with
+\* the newest version. One with an older version is the same as one that restarts at once
+SupportedOf(s) == IF s = NotMember THEN Features ELSE s.supported
+
 States ==
     {NotMember}
     \union [role: {"Fenced", "Follower"}, term: Nat, storage: Storage,
-            lease_stamp: Nat]
+            lease_stamp: Nat, supported: SUBSET Features]
     \union [role: {"Leader"}, term: Nat, storage: Storage,
-            lease_stamp: Nat, quorum: Quorum]
+            lease_stamp: Nat, supported: SUBSET Features, quorum: Quorum]
 
 (***************************************************************************)
-(* From one state to the next. The storage and the lease stamp always go   *)
-(* along. The quorum doesn't: a leader starts to count again in each term. *)
-(* The caller checks that it may go to that state.                         *)
+(* From one state to the next. The storage, the lease stamp and what the   *)
+(* replica supports always go along. The quorum doesn't: a leader starts   *)
+(* to count again in each term. The caller checks that it may go to that   *)
+(* state.                                                                  *)
 (***************************************************************************)
 
 Fence(s, term) ==
     [role        |-> "Fenced",
      term        |-> term,
      storage     |-> StorageOf(s),
-     lease_stamp |-> LeaseStampOf(s)]
+     lease_stamp |-> LeaseStampOf(s),
+     supported   |-> SupportedOf(s)]
 
 Follow(s) == [s EXCEPT !.role = "Follower"]
 
@@ -122,6 +134,7 @@ Lead(s, ensembles) ==
      term        |-> s.term,
      storage     |-> s.storage,
      lease_stamp |-> s.lease_stamp,
+     supported   |-> s.supported,
      quorum      |-> [ensembles    |-> ensembles,
                       acknowledged |-> [n \in Replicas |-> 0],
                       stamp        |-> [n \in Replicas |-> 0]]]
@@ -130,6 +143,12 @@ Lead(s, ensembles) ==
 
 Log(n) == StorageOf(state[n]).log
 QuorumOffset(n) == StorageOf(state[n]).quorum_offset
+
+\* What is on by a log: what the first entry of its newest term has
+FeaturesOn(log) ==
+    UNION {log[i].features : i \in {i \in 1..Len(log) : log[i].term = log[Len(log)].term}}
+
+Supports(n, features) == features \subseteq state[n].supported
 
 Min(a, b) == IF a < b THEN a ELSE b
 

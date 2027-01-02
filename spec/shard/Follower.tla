@@ -98,6 +98,10 @@ Followers == {n \in Replicas : state[n].role = "Follower"}
 (* answers with the term and offset of an entry of its own, which tells    *)
 (* the leader where to continue. Here the leader may send any entry at any *)
 (* time, so the answer would only add states.                              *)
+(*                                                                         *)
+(* Nor does one that doesn't support what is on with the entry. It looks   *)
+(* at its log for that, as it may have the first entry of the term from    *)
+(* before a restart, when it ran a newer version.                          *)
 (***************************************************************************)
 HandleAppend(n) ==
     /\ n \in Followers
@@ -105,6 +109,7 @@ HandleAppend(n) ==
           /\ m.type = "Append"
           /\ m.term = state[n].term  \* not from the leader of an earlier term
           /\ HasPrevious(Log(n), m)
+          /\ Supports(n, FeaturesOn(UpdatedLog(Log(n), m)))
           /\ state' = [state EXCEPT ![n].storage = UpdatedStorage(@, m),
                                     ![n].lease_stamp = Time]
           /\ Send(AckMessage(n, m)))
