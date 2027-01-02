@@ -32,7 +32,7 @@ NextTerm == meta.term + 1
 
 StartElection ==
     /\ NextTerm <= LastTerm
-    /\ meta' = [term |-> NextTerm, leader |-> NoLeader]
+    /\ meta' = [meta EXCEPT !.term = NextTerm, !.leader = NoLeader]
     /\ messages' = messages \union {NewTermMessage(n, NextTerm) : n \in Replicas}
     /\ UNCHANGED state
 
