@@ -14,7 +14,7 @@
 (* write is sent only after the one before was answered. The replicas      *)
 (* don't know the clients, so this stands for the writes of any clients.   *)
 (*                                                                         *)
-(* A conditional write, e.g. "put a=2 if its version is 1", needs no spec *)
+(* A conditional write, e.g. "put a=2 if its version is 1", needs no spec  *)
 (* of its own. All replicas get the same writes in the same order.         *)
 (* Each replica checks the condition when it applies the write, in that    *)
 (* order, so all come to the same result. A write that was sent again gets *)
