@@ -7,7 +7,7 @@ RemembersIntervalOnly(n) ==
           /\ m.type = "Heartbeat"
           /\ m.term = state[n].term
           /\ Send(HeartbeatResponseMessage(n, m.reads, m.sent))
-          /\ last_heartbeat' = IF m.reads # {} THEN last_heartbeat
-                               ELSE [last_heartbeat EXCEPT ![n] = now])
+          /\ heartbeat_checkpoint' = IF m.reads # {} THEN heartbeat_checkpoint
+                                     ELSE [heartbeat_checkpoint EXCEPT ![n] = now])
     /\ UNCHANGED <<state, now>>
 ====

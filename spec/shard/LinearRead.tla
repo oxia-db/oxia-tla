@@ -32,20 +32,21 @@
 (*                                                                         *)
 (* CTL WAITS BEFORE IT NAMES A NEW LEADER, as an old one may still have    *)
 (* its lease. Each replica remembers when it last said yes, to any leader, *)
-(* also while it leads itself. It tells ctl in its NewTermResponse. ctl    *)
-(* waits from the latest time in the answers of a majority. Any two        *)
-(* majorities share a replica, so one that said yes for the lease also     *)
-(* told ctl, and then says yes to that leader no more. If it is the old    *)
-(* leader itself, it is fenced, and its lease is gone. This covers each    *)
-(* leader so far, not only the last one. If ctl restarts, it fences again, *)
-(* and the replicas still know their times.                                *)
+(* also while it leads itself. This is its heartbeat checkpoint. A         *)
+(* NewTermResponse tells it to ctl, which waits from the latest one in the *)
+(* answers of a majority. Any two majorities share a replica, so one that  *)
+(* said yes for the lease also told ctl, and then says yes to that leader  *)
+(* no more. If it is the old leader itself, it is fenced, and its lease is *)
+(* gone. This covers each leader so far, not only the last one. If ctl     *)
+(* restarts, it fences again, and the replicas still know their            *)
+(* checkpoints.                                                            *)
 (*                                                                         *)
 (* Time here is real time. A real replica only has a clock, which may run  *)
 (* too slow or too fast, and shows another time than the others. So it     *)
-(* tells ctl how long ago its last heartbeat was, and ctl counts that back *)
-(* on its own clock from when the answer arrived. No two clocks are        *)
-(* compared, only their speed matters, and a slow message only makes ctl   *)
-(* wait longer. How wrong a clock may run is in the constants. Say that a  *)
+(* tells ctl how long ago its checkpoint was, and ctl counts that back on  *)
+(* its own clock from when the answer arrived. No two clocks are compared, *)
+(* only their speed matters, and a slow message only makes ctl wait        *)
+(* longer. How wrong a clock may run is in the constants. Say that a       *)
 (* leader counts 2 s for its lease, and ctl waits 3 s. Lease is how long   *)
 (* the 2 s last on the slowest clock, and Wait how long the 3 s last on    *)
 (* the fastest one.                                                        *)
@@ -62,14 +63,14 @@ EXTENDS Fenced
 \* With both 0 there are no leases, and ctl doesn't wait: each read asks a majority
 CONSTANTS
     Lease,  \* the longest that a lease lasts, in real time
-    Wait    \* the shortest that ctl waits after the last heartbeat, in real time
+    Wait    \* the shortest that ctl waits after the latest checkpoint, in real time
 
 ASSUME Lease \in Nat /\ Wait \in Nat /\ Lease <= Wait
 
 VARIABLES
-    now,            \* the real time, in ticks. Only Tick changes it
-    last_heartbeat  \* [Replicas -> the time when it last said yes to one]. 0 is never:
-                    \* now starts at Wait, so ctl doesn't wait for that
+    now,                  \* the real time, in ticks. Only Tick changes it
+    heartbeat_checkpoint  \* [Replicas -> the time when it last said yes to a heartbeat].
+                          \* 0 is never: now starts at Wait, so ctl doesn't wait for that
 
 \* The read is an ID, which names it in the other messages
 ReadMessage(read) == [type |-> "Read", read |-> read]
@@ -90,17 +91,17 @@ ReadResponseMessage(read, log) == [type |-> "ReadResponse", read |-> read, log |
 
 StartTime ==
     /\ now = Wait
-    /\ last_heartbeat = [n \in Replicas |-> 0]
+    /\ heartbeat_checkpoint = [n \in Replicas |-> 0]
 
 Tick ==
     /\ now' = now + 1
-    /\ UNCHANGED <<state, messages, last_heartbeat>>
+    /\ UNCHANGED <<state, messages, heartbeat_checkpoint>>
 
 \* At the interval, which is any time here
 SendHeartbeat(n) ==
     /\ IsLeader(n)
     /\ Send(HeartbeatMessage(state[n].term, {}, now))
-    /\ UNCHANGED <<state, now, last_heartbeat>>
+    /\ UNCHANGED <<state, now, heartbeat_checkpoint>>
 
 HandleHeartbeat(n) ==
     /\ n \in Followers
@@ -108,23 +109,23 @@ HandleHeartbeat(n) ==
           /\ m.type = "Heartbeat"
           /\ m.term = state[n].term
           /\ Send(HeartbeatResponseMessage(n, m.reads, m.sent)))
-    /\ last_heartbeat' = [last_heartbeat EXCEPT ![n] = now]
+    /\ heartbeat_checkpoint' = [heartbeat_checkpoint EXCEPT ![n] = now]
     /\ UNCHANGED <<state, now>>
 
-\* What a NewTermResponse tells. It replaces LastHeartbeat of Fenced
-TimeOfLastHeartbeat(n) == last_heartbeat[n]
+\* What a NewTermResponse tells. It replaces HeartbeatCheckpoint of Fenced
+CheckpointOf(n) == heartbeat_checkpoint[n]
 
-\* The last heartbeat is only in memory, and it may have been just before the restart
-LastHeartbeatAfterRestart(n) == now
+\* The checkpoint is only in memory. The last yes may have been just before the restart
+CheckpointAfterRestart(n) == now
 
-RestartWithoutLastHeartbeat(n) ==
+RestartWithNewCheckpoint(n) ==
     /\ Restart(n)
-    /\ last_heartbeat' = [last_heartbeat EXCEPT ![n] = LastHeartbeatAfterRestart(n)]
+    /\ heartbeat_checkpoint' = [heartbeat_checkpoint EXCEPT ![n] = CheckpointAfterRestart(n)]
     /\ UNCHANGED now
 
 \* When ctl may name a leader from these NewTermResponses: no lease of an earlier leader
 \* can last any more
-HasWaited(responses) == \A m \in responses : now - m.last_heartbeat >= Wait
+HasWaited(responses) == \A m \in responses : now - m.heartbeat_checkpoint >= Wait
 
 -----------------------------------------------------------------------------
 
@@ -166,7 +167,7 @@ HandleRead(n) ==
     /\ Receive(LAMBDA m :
           /\ m.type = "Read"
           /\ Send(HeartbeatMessage(state[n].term, {m.read}, now)))
-    /\ UNCHANGED <<state, now, last_heartbeat>>
+    /\ UNCHANGED <<state, now, heartbeat_checkpoint>>
 
 AnswerRead(n) ==
     /\ IsLeader(n)
@@ -175,6 +176,6 @@ AnswerRead(n) ==
           /\ m.type = "Read"
           /\ HasLease(n) \/ MajorityFollows(n, m.read)
           /\ Send(ReadResponseMessage(m.read, SubSeq(Log(n), 1, QuorumOffset(n)))))
-    /\ UNCHANGED <<state, now, last_heartbeat>>
+    /\ UNCHANGED <<state, now, heartbeat_checkpoint>>
 
 =============================================================================

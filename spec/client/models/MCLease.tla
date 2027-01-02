@@ -27,8 +27,8 @@
 (*     can only matter if that replica is named, and ctl can also name it  *)
 (*     from a majority without one of the others.                          *)
 (*   - A restart matters also when no entry is lost, as the replica        *)
-(*     doesn't know its last heartbeat any more. So a follower that said   *)
-(*     yes may restart, and then elect the new leader.                     *)
+(*     doesn't know its checkpoint any more. So a follower that said yes   *)
+(*     may restart, and then elect the new leader.                         *)
 (*                                                                         *)
 (* An answer to a read may come at any time, or never (MCRead). A wait of  *)
 (* ctl only makes an election later, so MCWrite still holds.               *)
@@ -72,24 +72,24 @@ IsOver(m) ==
       [] m.type = "WriteResponse" -> Responses(FirstRead) # {}
       [] OTHER -> FALSE
 
-\* ctl named the last leader, so nobody asks for a last heartbeat any more
+\* ctl named the last leader, so nobody asks for a checkpoint any more
 IsLastNamed == meta.term = LastTerm /\ meta.leader # NoLeader
 
 \* Replaces EagerView, so that each step of Adds changes it
 LeaseView ==
-    <<now, state, meta, IF IsLastNamed THEN <<>> ELSE last_heartbeat,
+    <<now, state, meta, IF IsLastNamed THEN <<>> ELSE heartbeat_checkpoint,
       {m \in messages : IsStillNeeded(m) /\ ~IsOutdated(m) /\ ~IsOver(m)}>>
 
 SendsNew == \E m \in messages' \ messages : ~IsOver(m)
 
 AddsMessage ==
     /\ \/ /\ \E value \in Values : Send(WriteMessage(value))
-          /\ UNCHANGED <<state, now, last_heartbeat>>
+          /\ UNCHANGED <<state, now, heartbeat_checkpoint>>
        \/ \E read \in DOMAIN AnsweredBefore : SendRead(read)
        \/ \E n \in Replicas :
              \/ HandleRead(n)
              \/ SendHeartbeat(n)
-             \/ HandleHeartbeat(n) /\ (IsLastNamed \/ UNCHANGED last_heartbeat)
+             \/ HandleHeartbeat(n) /\ (IsLastNamed \/ UNCHANGED heartbeat_checkpoint)
     /\ UNCHANGED meta
     /\ SendsNew
 
@@ -109,8 +109,8 @@ AnswersHeartbeat(n) ==
     /\ UNCHANGED meta
 
 Restarts(n) ==
-    /\ RestartWithoutLastHeartbeat(n)
-    /\ (n \in Followers /\ last_heartbeat[n] # 0) \/ Log(n)' # Log(n)
+    /\ RestartWithNewCheckpoint(n)
+    /\ (n \in Followers /\ heartbeat_checkpoint[n] # 0) \/ Log(n)' # Log(n)
     /\ QuorumOffset(n)' = QuorumOffset(n)
     /\ UNCHANGED meta
 
@@ -118,10 +118,10 @@ NamesLeader ==
     /\ \E responses \in SUBSET NewTermResponses :
           /\ HasWaited(responses)
           /\ NameLeaderFrom(responses)
-    /\ UNCHANGED <<now, last_heartbeat>>
+    /\ UNCHANGED <<now, heartbeat_checkpoint>>
 
 LeaseNext ==
-    LET same == UNCHANGED <<now, last_heartbeat>>
+    LET same == UNCHANGED <<now, heartbeat_checkpoint>>
         adding == {n \in Replicas : ENABLED (same /\ Adds(n))}
     IN /\ Responses(AfterRead) \union Responses(AfterWrite) = {}
        /\ IF ENABLED AddsMessage THEN AddsMessage
@@ -131,7 +131,7 @@ LeaseNext ==
           ELSE \/ now < LastTick /\ Tick /\ UNCHANGED meta
                \/ AnswersOnce
                \/ \E n \in Replicas :
-                    \* A restart also changes last_heartbeat, so it is in Restarts
+                    \* A restart also changes heartbeat_checkpoint, so it is in Restarts
                     \/ Chooses(n) /\ ~Restart(n) /\ same
                     \/ AnswersHeartbeat(n)
                     \/ Restarts(n)
@@ -146,7 +146,7 @@ AllFollow ==
     /\ meta = [term |-> 1, leader |-> OldLeader]
     /\ StartTime
 
-LeaseSpec == AllFollow /\ [][LeaseNext]_<<vars, now, last_heartbeat>>
+LeaseSpec == AllFollow /\ [][LeaseNext]_<<vars, now, heartbeat_checkpoint>>
 
 \* The others are alike at the start
 OthersAreAlike == Permutations(Replicas \ {OldLeader})

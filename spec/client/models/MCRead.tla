@@ -47,10 +47,13 @@ AnswersOnce ==
 \* The invariant needs no answer after the one to the second read, so the model ends there
 ReadNext ==
     /\ Responses(SecondRead) = {}
-    /\ UNCHANGED <<now, last_heartbeat>>
+    /\ UNCHANGED <<now, heartbeat_checkpoint>>
     /\ IF ENABLED AddsMessage THEN AddsMessage ELSE EagerNext \/ AnswersOnce
 
-ReadSpec == TermOneStarts(OldLeader) /\ StartTime /\ [][ReadNext]_<<vars, now, last_heartbeat>>
+ReadSpec ==
+    /\ TermOneStarts(OldLeader)
+    /\ StartTime
+    /\ [][ReadNext]_<<vars, now, heartbeat_checkpoint>>
 
 \* The others are alike at the start. EagerNext picks one of them, but any would do
 OthersAreAlike == Permutations(Replicas \ {OldLeader})
