@@ -9,7 +9,7 @@ RememberBlankOnly(n) ==
           /\ m.term = state[n].term
           /\ HasPrevious(Log(n), m)
           /\ state' = [state EXCEPT ![n].storage = UpdatedStorage(@, m),
-                                    ![n].heartbeat_checkpoint =
+                                    ![n].lease_stamp =
                                         IF HasEntry(Log(n), m) THEN Time ELSE @]
           /\ Send(AckMessage(n, m)))
 ====

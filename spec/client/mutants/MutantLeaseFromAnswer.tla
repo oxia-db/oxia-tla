@@ -7,6 +7,6 @@ CountFromAck(n) ==
           /\ m.type = "Ack"
           /\ m.term = state[n].term
           /\ state' = [state EXCEPT ![n].quorum.acknowledged[m.sender] = Max(@, m.offset),
-                                    ![n].quorum.sent[m.sender] = now])
+                                    ![n].quorum.stamp[m.sender] = now])
     /\ UNCHANGED messages
 ====

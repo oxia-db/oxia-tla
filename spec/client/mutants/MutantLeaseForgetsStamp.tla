@@ -1,4 +1,4 @@
----- MODULE MutantLeaseForgetsCheckpoint ----
+---- MODULE MutantLeaseForgetsStamp ----
 \* A replica that restarted tells that it never sent an Ack
 EXTENDS MCLease
 RestartAsNew(n) ==
@@ -7,6 +7,6 @@ RestartAsNew(n) ==
                        [Fence(@, @.term) EXCEPT
                            !.storage.log = SubSeq(@, 1, durable_offset),
                            !.storage.quorum_offset = quorum_offset,
-                           !.heartbeat_checkpoint = 0]]
+                           !.lease_stamp = 0]]
     /\ UNCHANGED messages
 ====

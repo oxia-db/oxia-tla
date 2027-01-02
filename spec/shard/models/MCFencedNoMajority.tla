@@ -46,12 +46,12 @@ OldMessages(leader) ==
     {WriteMessage(value) : value \in Values}
     \union {NewTermMessage(n, 1) : n \in Members}
     \union [type: {"NewTermResponse"}, term: {1}, sender: Members,
-            last_entry: {BeforeFirst}, heartbeat_elapsed: {0}]
+            last_entry: {BeforeFirst}, lease_elapsed: {0}]
     \union {BecomeLeaderMessage(leader, 1, Members)}
     \union {AppendMessage(1, OldLog, offset, quorum_offset) :
                offset \in 1..Len(OldLog), quorum_offset \in 0..Len(OldLog)}
     \union [type: {"Ack"}, term: {1}, sender: Members \ {Survivor},
-            offset: 1..Len(OldLog), sent: {0}]
+            offset: 1..Len(OldLog), stamp: {0}]
 
 (***************************************************************************)
 (* Any replica of the ensemble led term 1. The survivor has any part of    *)

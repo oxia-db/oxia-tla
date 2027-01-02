@@ -5,9 +5,8 @@
 (* itself. So it needs a lease: while it holds one, ctl names no other     *)
 (* leader, and it answers each read at once.                               *)
 (*                                                                         *)
-(* The replication gives the lease. Each Append is a heartbeat, and its    *)
-(* Ack says that the replica still follows the leader. The Acks of a       *)
-(* majority are the lease.                                                 *)
+(* The replication gives the lease. An Ack says that the replica still     *)
+(* follows the leader. The Acks of a majority are the lease.               *)
 (*                                                                         *)
 (*   client            leader             followers                        *)
 (*     |---- Write ----->|------ Append ------>|                           *)
@@ -33,17 +32,17 @@
 (*                                                                         *)
 (* CTL WAITS BEFORE IT NAMES A NEW LEADER, as an old one may still have    *)
 (* its lease. Each replica remembers when it last sent an Ack, to any      *)
-(* leader: its heartbeat checkpoint. It keeps it also while it leads       *)
-(* itself. A NewTermResponse tells ctl how long ago that was. ctl adds the *)
-(* time since the answer arrived, and names a leader once this is at least *)
-(* Wait for each answer of a majority. Say r2 told 1 s, and its answer     *)
-(* arrived 0.5 s ago: that makes 1.5 s.                                    *)
+(* leader: its lease stamp. It keeps it also while it leads itself. A      *)
+(* NewTermResponse tells ctl how long ago that was. ctl adds the time      *)
+(* since the answer arrived, and names a leader once this is at least Wait *)
+(* for each answer of a majority. Say r2 told 1 s, and its answer arrived  *)
+(* 0.5 s ago: that makes 1.5 s.                                            *)
 (*                                                                         *)
 (* Any two majorities share a replica, so one that sent an Ack for the     *)
 (* lease also told ctl, and then sends that leader no more. If it is the   *)
 (* old leader itself, it is fenced, and its lease is gone. This covers     *)
 (* each leader so far, not only the last one. If ctl restarts, it fences   *)
-(* again, and the replicas still know their checkpoints.                   *)
+(* again, and the replicas still know their lease stamps.                  *)
 (*                                                                         *)
 (* NO TWO CLOCKS ARE COMPARED, as each may show another time. The leader,  *)
 (* a replica and ctl only measure how long something took, each on its own *)
@@ -65,7 +64,7 @@ EXTENDS Fenced
 
 CONSTANTS
     Lease,  \* the longest that a lease lasts, in real time
-    Wait    \* the shortest that ctl waits after the latest checkpoint, in real time
+    Wait    \* the shortest that ctl waits after the latest lease stamp, in real time
 
 ASSUME Lease \in Nat \ {0} /\ Wait \in Nat /\ Lease <= Wait
 
@@ -81,7 +80,7 @@ ReadResponseMessage(read, log) == [type |-> "ReadResponse", read |-> read, log |
 
 -----------------------------------------------------------------------------
 
-\* A checkpoint of 0 is never, so ctl doesn't wait for that
+\* A lease stamp of 0 is never, so ctl doesn't wait for that
 StartTime == now = Wait
 
 Tick ==
@@ -91,14 +90,15 @@ Tick ==
 \* When ctl may name a leader from these NewTermResponses: no lease of an earlier leader
 \* can last any more. It adds the time since each answer arrived, on its own clock
 HasWaited(responses, arrival) ==
-    \A m \in responses : m.heartbeat_elapsed + (now - arrival[m]) >= Wait
+    \A m \in responses : m.lease_elapsed + (now - arrival[m]) >= Wait
 
-IsRecent(sent) == now - sent < Lease
+\* The stamp is when the Append was sent
+IsRecent(stamp) == now - stamp < Lease
 
 \* A majority acknowledged an Append that was sent not long ago: the leader itself, and
 \* those that sent such an Ack. The lease ends by itself, when time passes
 HasLease(n) ==
-    LET followers == {replica \in Replicas : IsRecent(state[n].quorum.sent[replica])}
+    LET followers == {replica \in Replicas : IsRecent(state[n].quorum.stamp[replica])}
     IN IsMajorityOfEach({n} \union followers, state[n].quorum.ensembles)
 
 (***************************************************************************)

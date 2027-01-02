@@ -97,7 +97,7 @@ HandleAck(n) ==
           /\ m.type = "Ack"
           /\ m.term = state[n].term
           /\ state' = [state EXCEPT ![n].quorum.acknowledged[m.sender] = Max(@, m.offset),
-                                    ![n].quorum.sent[m.sender] = Max(@, m.sent)])
+                                    ![n].quorum.stamp[m.sender] = Max(@, m.stamp)])
     /\ UNCHANGED messages
 
 \* A majority has the log of the leader up to the offset, as far as the leader knows: the

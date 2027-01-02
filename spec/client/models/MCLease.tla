@@ -29,8 +29,8 @@
 (*     can only matter if that replica is named, and ctl can also name it  *)
 (*     from a majority without one of the others.                          *)
 (*   - A restart matters also when no entry is lost, as the replica        *)
-(*     doesn't know its checkpoint any more. So a follower that sent an    *)
-(*     Ack may restart, and then elect the new leader.                     *)
+(*     doesn't know its lease stamp any more. So a follower that sent      *)
+(*     an Ack may restart, and then elect the new leader.                  *)
 (*                                                                         *)
 (* A wait of ctl only makes an election later, so MCWrite still holds.     *)
 (***************************************************************************)
@@ -54,28 +54,28 @@ AfterEither ==
 \* that answer has the one after the write
 IsLookedAt(read) == read = AfterRead \/ Responses(FirstRead) = {}
 
-\* ctl named the last leader, so nobody asks for a checkpoint any more
+\* ctl named the last leader, so nobody asks for a lease stamp any more
 IsLastNamed == meta.term = LastTerm /\ meta.leader # NoLeader
 
 -----------------------------------------------------------------------------
 (* Fewer states                                                            *)
 
-\* When an Append was sent matters only as long as it gives a lease
-RecentOrNever(sent) == IF IsRecent(sent) THEN sent ELSE 0
+\* A stamp matters only as long as it gives a lease
+RecentOrNever(stamp) == IF IsRecent(stamp) THEN stamp ELSE 0
 
 StateView ==
     [n \in Replicas |->
-        LET s == [state[n] EXCEPT !.heartbeat_checkpoint = IF IsLastNamed THEN 0 ELSE @]
+        LET s == [state[n] EXCEPT !.lease_stamp = IF IsLastNamed THEN 0 ELSE @]
         IN IF IsLeader(n)
-           THEN [s EXCEPT !.quorum.sent = [m \in Replicas |-> RecentOrNever(@[m])]]
+           THEN [s EXCEPT !.quorum.stamp = [m \in Replicas |-> RecentOrNever(@[m])]]
            ELSE s]
 
 \* The other Append has the same entry, and tells at least as much
 TellsAllOf(other, m) ==
     /\ other.type = "Append"
     /\ other.quorum_offset >= m.quorum_offset
-    /\ RecentOrNever(other.sent) >= RecentOrNever(m.sent)
-    /\ [other EXCEPT !.quorum_offset = m.quorum_offset, !.sent = m.sent] = m
+    /\ RecentOrNever(other.stamp) >= RecentOrNever(m.stamp)
+    /\ [other EXCEPT !.quorum_offset = m.quorum_offset, !.stamp = m.stamp] = m
 
 \* Nobody uses the message, or another one does more
 IsOver(m) ==
@@ -86,13 +86,13 @@ IsOver(m) ==
             \A n \in Leaders :
                 m.term = state[n].term =>
                     /\ m.offset <= state[n].quorum.acknowledged[m.sender]
-                    /\ RecentOrNever(m.sent) <= state[n].quorum.sent[m.sender]
+                    /\ RecentOrNever(m.stamp) <= state[n].quorum.stamp[m.sender]
       [] m.type = "Read" -> ~IsLookedAt(m.read)
       [] m.type = "WriteResponse" -> Responses(FirstRead) # {}
       [] OTHER -> ~IsStillNeeded(m)
 
 MessageView(m) ==
-    IF m.type \in {"Append", "Ack"} THEN [m EXCEPT !.sent = RecentOrNever(@)] ELSE m
+    IF m.type \in {"Append", "Ack"} THEN [m EXCEPT !.stamp = RecentOrNever(@)] ELSE m
 
 \* Replaces EagerView, so that each step of Adds changes it. None of them answers ctl
 LeaseView ==
@@ -103,7 +103,7 @@ LeaseView ==
 \* tells a longer time, which makes no difference
 LeaseViewWithAnswers ==
     LET answers == {m \in NewTermResponses : IsStillNeeded(m)}
-    IN <<LeaseView, {[m EXCEPT !.heartbeat_elapsed = arrived[m] - @] : m \in answers}>>
+    IN <<LeaseView, {[m EXCEPT !.lease_elapsed = arrived[m] - @] : m \in answers}>>
 
 -----------------------------------------------------------------------------
 
@@ -117,7 +117,7 @@ ClientSends ==
 AddsOnly(n) ==
     /\ UNCHANGED now
     /\ Adds(n)
-    /\ IsLastNamed \/ CheckpointOf(state[n])' = CheckpointOf(state[n])
+    /\ IsLastNamed \/ LeaseStampOf(state[n])' = LeaseStampOf(state[n])
 
 \* A client takes one answer to a read, whichever it is, so there is no second one.
 \* Every log starts with the no-op of term 1, so a first read that returns only that shows
@@ -128,11 +128,11 @@ AnswersOnce ==
     /\ \A m \in Responses(FirstRead)' : Len(m.log) > 1
     /\ UNCHANGED meta
 
-\* It forgets its checkpoint. Chooses has the restart that loses an entry
-ForgetsCheckpoint(n) ==
+\* It forgets its lease stamp. Chooses has the restart that loses an entry
+ForgetsStamp(n) ==
     /\ ~IsLastNamed
     /\ n \in Followers
-    /\ CheckpointOf(state[n]) # 0
+    /\ LeaseStampOf(state[n]) # 0
     /\ Restart(n)
     /\ QuorumOffset(n)' = QuorumOffset(n)
     /\ UNCHANGED meta
@@ -161,7 +161,7 @@ LeaseNext ==
           ELSE \/ now < LastTick /\ Tick /\ UNCHANGED meta
                \/ AnswersOnce
                \/ \E n \in Replicas :
-                    (Chooses(n) \/ ForgetsCheckpoint(n)) /\ UNCHANGED now
+                    (Chooses(n) \/ ForgetsStamp(n)) /\ UNCHANGED now
        /\ NotesArrivals
 
 WithNoOp == [WithEntry(Fence(NotMember, 1), NoOp) EXCEPT !.storage.quorum_offset = 1]

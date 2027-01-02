@@ -34,10 +34,14 @@ PreviousOf(log, offset) ==
 (* has one of another leader in that place. By LogsMatch, a follower that  *)
 (* has the entry before has the leader's log up to it.                     *)
 (*                                                                         *)
-(* Each Append is a heartbeat too: its Ack also gives the leader its lease *)
-(* (LinearRead). A real leader sends a blank one, without an entry, when   *)
-(* it has none to send. Here it sends an entry again that the follower     *)
-(* has, which does the same.                                               *)
+(* The Acks also give the leader its lease (LinearRead). A real leader     *)
+(* sends a blank one, without an entry, when it has none to send. Here it  *)
+(* sends an entry again that the follower has, which does the same.        *)
+(*                                                                         *)
+(* The stamp tells the leader which Append an Ack answers. Here it is the  *)
+(* time when the Append was sent. A real message needs no time: the leader *)
+(* remembers when it sent each offset of a stream, and gives a blank       *)
+(* Append a number as its stamp.                                           *)
 (***************************************************************************)
 AppendMessage(term, log, offset, quorum_offset) ==
     [type          |-> "Append",
@@ -45,19 +49,19 @@ AppendMessage(term, log, offset, quorum_offset) ==
      previous      |-> PreviousOf(log, offset),
      entry         |-> log[offset],  \* its offset, its value, and the term that wrote it
      quorum_offset |-> quorum_offset,
-     sent          |-> Time]         \* by the clock of the leader, and only for it
+     stamp         |-> Time]         \* only the leader that sent it uses it
 
-\* The log of the sender is the leader's up to the offset. It repeats when the Append was
-\* sent, so that the leader doesn't have to remember it
+\* The log of the sender is the leader's up to the offset. The stamp is the one of the
+\* Append
 AckMessage(n, append) ==
     [type |-> "Ack", term |-> state[n].term, sender |-> n,
-     offset |-> append.entry.offset, sent |-> append.sent]
+     offset |-> append.entry.offset, stamp |-> append.stamp]
 
 FollowerMessages ==
     [type: {"Append"}, term: Nat, previous: EntryId, entry: Entry,
-     quorum_offset: Nat, sent: Nat]
+     quorum_offset: Nat, stamp: Nat]
     \union
-    [type: {"Ack"}, term: Nat, sender: Replicas, offset: Nat, sent: Nat]
+    [type: {"Ack"}, term: Nat, sender: Replicas, offset: Nat, stamp: Nat]
 
 -----------------------------------------------------------------------------
 
@@ -102,7 +106,7 @@ HandleAppend(n) ==
           /\ m.term = state[n].term  \* not from the leader of an earlier term
           /\ HasPrevious(Log(n), m)
           /\ state' = [state EXCEPT ![n].storage = UpdatedStorage(@, m),
-                                    ![n].heartbeat_checkpoint = Time]
+                                    ![n].lease_stamp = Time]
           /\ Send(AckMessage(n, m)))
 
 -----------------------------------------------------------------------------
