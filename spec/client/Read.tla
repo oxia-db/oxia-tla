@@ -23,7 +23,7 @@ Responses(operation) ==
 SendRead(read) ==
     /\ \A before \in AnsweredBefore[read] : Responses(before) # {}
     /\ Send(ReadMessage(read))
-    /\ UNCHANGED state
+    /\ UNCHANGED <<state, now, last_yes>>
 
 -----------------------------------------------------------------------------
 (* What must always hold *)

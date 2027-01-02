@@ -52,7 +52,7 @@ IsFittest(candidate, responses) ==
         \/ /\ candidate.last_entry.term = other.last_entry.term
            /\ candidate.last_entry.offset >= other.last_entry.offset
 
-\* The new leader waits from the latest last_yes (Lease). They are all 0 without leases
+\* The new leader waits from the latest last_yes (LinearRead). They are all 0 without leases
 Latest(times) == CHOOSE time \in times : \A other \in times : other <= time
 
 \* ctl chooses from some responses, as others may be lost

@@ -19,11 +19,9 @@
 (*   - A tick takes leases away, so it may come at any time. Before it, a  *)
 (*     step that only adds still comes at once: a lease counts from the    *)
 (*     time in the heartbeat, and not from when it is answered.            *)
-(*   - To say yes doesn't only add: the next leader waits longer. So it    *)
-(*     may come at any time, or never.                                     *)
-(*   - To say yes for a read does come at once. It gives no lease here, so *)
-(*     the model doesn't even record it. A real replica does, and the next *)
-(*     leader then only waits longer.                                      *)
+(*   - To say yes doesn't only add, whatever the heartbeat was sent for:   *)
+(*     the next leader waits longer. So it may come at any time, or never. *)
+(*     Another yes of the same replica before the next tick only adds.     *)
 (*   - An answer to a write comes at once, but after the wait.             *)
 (*   - ctl still goes on as soon as it can. A replica may take a NewTerm   *)
 (*     much later, and one more answer only makes the wait longer.         *)
@@ -34,7 +32,7 @@
 (* An answer to a read may come at any time, or never (MCRead). A wait     *)
 (* only makes the answer to a write later, so MCWrite still holds.         *)
 (***************************************************************************)
-EXTENDS MCFencedThreeTerms, Read, Lease, TLC
+EXTENDS MCFencedThreeTerms, Read, TLC
 
 CONSTANTS
     OldLeader,  \* leads term 1. Any replica could, but they are all alike
@@ -47,28 +45,29 @@ AfterEither ==
           [] read = AfterRead  -> {FirstRead}
           [] read = AfterWrite -> Values]
 
-\* A heartbeat is named by a read, or by the time when it was sent
-IsForRead(m) == m.read \in DOMAIN AnsweredBefore
+\* Once the first read was answered, only the one after it is looked at: a behavior without
+\* that answer has the one after the write
+IsLookedAt(read) == read = AfterRead \/ Responses(FirstRead) = {}
 
-\* A follower said yes to a heartbeat that was sent then, or later. With three replicas one
-\* is enough for the lease, so another yes would only make the next leader wait longer
-HasYesSince(term, sent) ==
-    \E m \in messages :
-        /\ m.type = "HeartbeatResponse"
-        /\ m.term = term
-        /\ ~IsForRead(m)
-        /\ m.read >= sent
+\* A heartbeat, or a yes to one, does all that the other does. With three replicas one yes
+\* is enough, whoever said it
+DoesAllOf(m, other) ==
+    /\ m.term = other.term
+    /\ m.sent >= other.sent
+    /\ \A read \in other.reads : IsLookedAt(read) => read \in m.reads
 
-\* It gives no lease any more, or is for an operation that isn't looked at any more. Once
-\* the first read was answered, only the one after it is: a behavior without that answer
-\* has the one after the write
+\* It gives no lease any more and is for no read, or another one does more. A heartbeat is
+\* also over with a yes that does all that its own would: another yes would only make the
+\* next leader wait longer.
 IsOver(m) ==
-    CASE m.type = "Heartbeat" /\ ~IsForRead(m) ->
-            ~IsRecent(m.read) \/ HasYesSince(m.term, m.read)
-      [] m.type = "HeartbeatResponse" /\ ~IsForRead(m) ->
-            ~IsRecent(m.read) \/ HasYesSince(m.term, m.read + 1)
-      [] m.type \in {"Read", "Heartbeat", "HeartbeatResponse"} /\ IsForRead(m) ->
-            Responses(FirstRead) # {} /\ m.read # AfterRead
+    CASE m.type \in {"Heartbeat", "HeartbeatResponse"} ->
+            \/ ~IsRecent(m.sent) /\ \A read \in m.reads : ~IsLookedAt(read)
+            \/ \E other \in messages :
+                  \/ /\ other.type = m.type
+                     /\ DoesAllOf(other, m) /\ ~DoesAllOf(m, other)
+                  \/ /\ m.type = "Heartbeat" /\ other.type = "HeartbeatResponse"
+                     /\ DoesAllOf(other, m)
+      [] m.type = "Read" -> ~IsLookedAt(m.read)
       [] m.type = "WriteResponse" -> Responses(FirstRead) # {}
       [] OTHER -> FALSE
 
@@ -80,42 +79,39 @@ LeaseView ==
     <<now, state, meta, IF IsLastNamed THEN <<>> ELSE last_yes,
       {m \in messages : IsStillNeeded(m) /\ ~IsOutdated(m) /\ ~IsOver(m)}>>
 
-NewMessages == messages' \ messages
-
-AnswersHeartbeatInUse ==
-    \E m \in NewMessages : ~IsForRead(m) /\ ~IsOver(HeartbeatMessage(m.term, m.read))
+SendsNew == \E m \in messages' \ messages : ~IsOver(m)
 
 AddsMessage ==
-    /\ \/ \E value \in Values : Send(WriteMessage(value)) /\ UNCHANGED state
+    /\ \/ /\ \E value \in Values : Send(WriteMessage(value))
+          /\ UNCHANGED <<state, now, last_yes>>
        \/ \E read \in DOMAIN AnsweredBefore : SendRead(read)
        \/ \E n \in Replicas :
              \/ HandleRead(n)
              \/ SendHeartbeat(n)
-             \/ HandleHeartbeat(n) /\ \/ \A m \in NewMessages : IsForRead(m)
-                                      \/ IsLastNamed /\ AnswersHeartbeatInUse
-    /\ UNCHANGED <<meta, now, last_yes>>
-    /\ \E m \in NewMessages : ~IsOver(m)
+             \/ HandleHeartbeat(n) /\ (IsLastNamed \/ UNCHANGED last_yes)
+    /\ UNCHANGED meta
+    /\ SendsNew
 
 \* A client takes one answer to a read, whichever it is, so there is no second one.
 \* Every log starts with the no-op of term 1, so a first read that returns only that shows
 \* nothing.
 AnswersOnce ==
-    /\ \E n \in Replicas : AnswerReadAfterWait(n)
+    /\ \E n \in Replicas : AnswerRead(n)
     /\ \A read \in DOMAIN AnsweredBefore : Cardinality(Responses(read)') <= 1
     /\ \A m \in Responses(FirstRead)' : Len(m.log) > 1
-    /\ UNCHANGED <<meta, now, last_yes>>
+    /\ UNCHANGED meta
 
 SaysYes(n) ==
     /\ ~IsLastNamed
-    /\ SayYes(n)
-    /\ AnswersHeartbeatInUse
-    /\ UNCHANGED <<meta, now>>
+    /\ HandleHeartbeat(n)
+    /\ SendsNew
+    /\ UNCHANGED meta
 
 Restarts(n) ==
     /\ RestartWithoutLastYes(n)
     /\ (n \in Followers /\ last_yes[n] # 0) \/ Log(n)' # Log(n)
     /\ QuorumOffset(n)' = QuorumOffset(n)
-    /\ UNCHANGED <<meta, now>>
+    /\ UNCHANGED meta
 
 LeaseNext ==
     LET same == UNCHANGED <<now, last_yes>>

@@ -1,6 +1,7 @@
 ------------------------------- MODULE MCRead -------------------------------
 (***************************************************************************)
-(* A write and two reads over a change of the leader. The first read may   *)
+(* A write and two reads over a change of the leader, without leases, so   *)
+(* no time passes and each read asks a majority. The first read may        *)
 (* come at any time, also while the write has no answer yet. The second is *)
 (* sent after both were answered. The old leader may still lead, and take  *)
 (* it:                                                                     *)
@@ -46,9 +47,10 @@ AnswersOnce ==
 \* The invariant needs no answer after the one to the second read, so the model ends there
 ReadNext ==
     /\ Responses(SecondRead) = {}
+    /\ UNCHANGED <<now, last_yes>>
     /\ IF ENABLED AddsMessage THEN AddsMessage ELSE EagerNext \/ AnswersOnce
 
-ReadSpec == TermOneStarts(OldLeader) /\ [][ReadNext]_vars
+ReadSpec == TermOneStarts(OldLeader) /\ StartTime /\ [][ReadNext]_<<vars, now, last_yes>>
 
 \* The others are alike at the start. EagerNext picks one of them, but any would do
 OthersAreAlike == Permutations(Replicas \ {OldLeader})

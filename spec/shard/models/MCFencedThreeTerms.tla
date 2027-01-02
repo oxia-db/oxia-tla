@@ -79,7 +79,7 @@ TermOneStarts(leader) ==
            IF n = leader
            THEN Lead(WithEntry(Fence(NotMember, 1), NoOp), {Replicas})
            ELSE NotMember]
-    /\ messages = {}
+    /\ messages = {BecomeLeaderMessage(leader, 1, Replicas, 0)}
     /\ meta = [term |-> 1, leader |-> leader]
 
 =============================================================================
