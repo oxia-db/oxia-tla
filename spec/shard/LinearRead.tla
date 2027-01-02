@@ -77,8 +77,16 @@ VARIABLES
 \* The read is an ID, which names it in the other messages
 ReadMessage(read) == [type |-> "Read", read |-> read]
 
-\* The reads that it is sent for: none if it is sent at the interval. A real one is for all
-\* the reads that wait
+(***************************************************************************)
+(* The follower only looks at the term, and repeats the rest. A real       *)
+(* heartbeat needs just the term and a number: the leader remembers when   *)
+(* it sent that one, and which reads waited. A real Append is a heartbeat  *)
+(* too, as if both were sent together. Then its Ack is a yes, and the      *)
+(* follower remembers it as one.                                           *)
+(*                                                                         *)
+(* `reads` are the reads that it is sent for: none if it is sent at the    *)
+(* interval. A real one is for all the reads that wait.                    *)
+(***************************************************************************)
 HeartbeatMessage(term, reads, sent) ==
     [type |-> "Heartbeat", term |-> term, reads |-> reads, sent |-> sent]
 
