@@ -40,6 +40,9 @@ CONSTANTS
     FirstRead, AfterRead, AfterWrite,
     LastTick
 
+\* What ctl has in memory: when each of the NewTermResponses arrived, on its own clock
+VARIABLE arrived
+
 AfterEither ==
     [read \in {FirstRead, AfterRead, AfterWrite} |->
         CASE read = FirstRead  -> {}
@@ -75,10 +78,17 @@ IsOver(m) ==
 \* ctl named the last leader, so nobody asks for a checkpoint any more
 IsLastNamed == meta.term = LastTerm /\ meta.leader # NoLeader
 
-\* Replaces EagerView, so that each step of Adds changes it
+\* Replaces EagerView, so that each step of Adds changes it. None of them answers ctl
 LeaseView ==
     <<now, state, meta, IF IsLastNamed THEN <<>> ELSE heartbeat_checkpoint,
-      {m \in messages : IsStillNeeded(m) /\ ~IsOutdated(m) /\ ~IsOver(m)}>>
+      {m \in messages : /\ m.type # "NewTermResponse"
+                        /\ IsStillNeeded(m) /\ ~IsOutdated(m) /\ ~IsOver(m)}>>
+
+\* With what ctl makes of the answers. A fenced replica may answer again later, and then
+\* tells a longer time, which makes no difference
+LeaseViewWithAnswers ==
+    LET answers == {m \in NewTermResponses : IsStillNeeded(m)}
+    IN <<LeaseView, {[m EXCEPT !.heartbeat_elapsed = arrived[m] - @] : m \in answers}>>
 
 SendsNew == \E m \in messages' \ messages : ~IsOver(m)
 
@@ -114,9 +124,16 @@ Restarts(n) ==
     /\ QuorumOffset(n)' = QuorumOffset(n)
     /\ UNCHANGED meta
 
+\* An answer arrives at once: one that arrives later only makes ctl wait longer
+ArrivalTime == now
+
+NotesArrivals ==
+    arrived' = [m \in NewTermResponses' |->
+                   IF m \in NewTermResponses THEN arrived[m] ELSE ArrivalTime]
+
 NamesLeader ==
     /\ \E responses \in SUBSET NewTermResponses :
-          /\ HasWaited(responses)
+          /\ HasWaited(responses, arrived)
           /\ NameLeaderFrom(responses)
     /\ UNCHANGED <<now, heartbeat_checkpoint>>
 
@@ -135,6 +152,7 @@ LeaseNext ==
                     \/ Chooses(n) /\ ~Restart(n) /\ same
                     \/ AnswersHeartbeat(n)
                     \/ Restarts(n)
+       /\ NotesArrivals
 
 WithNoOp == [WithEntry(Fence(NotMember, 1), NoOp) EXCEPT !.storage.quorum_offset = 1]
 
@@ -145,8 +163,9 @@ AllFollow ==
     /\ messages = {}
     /\ meta = [term |-> 1, leader |-> OldLeader]
     /\ StartTime
+    /\ arrived = [m \in {} |-> 0]
 
-LeaseSpec == AllFollow /\ [][LeaseNext]_<<vars, now, heartbeat_checkpoint>>
+LeaseSpec == AllFollow /\ [][LeaseNext]_<<vars, now, heartbeat_checkpoint, arrived>>
 
 \* The others are alike at the start
 OthersAreAlike == Permutations(Replicas \ {OldLeader})

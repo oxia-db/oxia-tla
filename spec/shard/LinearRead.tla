@@ -33,23 +33,25 @@
 (* CTL WAITS BEFORE IT NAMES A NEW LEADER, as an old one may still have    *)
 (* its lease. Each replica remembers when it last said yes, to any leader, *)
 (* also while it leads itself. This is its heartbeat checkpoint. A         *)
-(* NewTermResponse tells it to ctl, which waits from the latest one in the *)
-(* answers of a majority. Any two majorities share a replica, so one that  *)
-(* said yes for the lease also told ctl, and then says yes to that leader  *)
-(* no more. If it is the old leader itself, it is fenced, and its lease is *)
-(* gone. This covers each leader so far, not only the last one. If ctl     *)
-(* restarts, it fences again, and the replicas still know their            *)
-(* checkpoints.                                                            *)
+(* NewTermResponse tells ctl how long ago that was. ctl adds the time      *)
+(* since the answer arrived, and names a leader once this is at least Wait *)
+(* for each answer of a majority. Say r2 told 1 s, and its answer arrived  *)
+(* 0.5 s ago: that makes 1.5 s.                                            *)
 (*                                                                         *)
-(* Time here is real time. A real replica only has a clock, which may run  *)
-(* too slow or too fast, and shows another time than the others. So it     *)
-(* tells ctl how long ago its checkpoint was, and ctl counts that back on  *)
-(* its own clock from when the answer arrived. No two clocks are compared, *)
-(* only their speed matters, and a slow message only makes ctl wait        *)
-(* longer. How wrong a clock may run is in the constants. Say that a       *)
-(* leader counts 2 s for its lease, and ctl waits 3 s. Lease is how long   *)
-(* the 2 s last on the slowest clock, and Wait how long the 3 s last on    *)
-(* the fastest one.                                                        *)
+(* Any two majorities share a replica, so one that said yes for the lease  *)
+(* also told ctl, and then says yes to that leader no more. If it is the   *)
+(* old leader itself, it is fenced, and its lease is gone. This covers     *)
+(* each leader so far, not only the last one. If ctl restarts, it fences   *)
+(* again, and the replicas still know their checkpoints.                   *)
+(*                                                                         *)
+(* NO TWO CLOCKS ARE COMPARED, as each may show another time. The leader,  *)
+(* a replica and ctl only measure how long something took, each on its own *)
+(* clock. The variable now stands for each of these. The time that an      *)
+(* answer is on its way isn't counted, as nobody knows it: ctl only waits  *)
+(* longer. What matters is how fast a clock runs, and the constants say    *)
+(* how wrong that may be. Say that a leader counts 2 s for its lease, and  *)
+(* ctl waits 3 s. Lease is how long the 2 s last on the slowest clock, and *)
+(* Wait how long the 3 s last on the fastest one.                          *)
 (*                                                                         *)
 (* Not here: one message with the heartbeats of many shards, and whether   *)
 (* what the clients see is linear (spec/client).                           *)
@@ -112,8 +114,9 @@ HandleHeartbeat(n) ==
     /\ heartbeat_checkpoint' = [heartbeat_checkpoint EXCEPT ![n] = now]
     /\ UNCHANGED <<state, now>>
 
-\* What a NewTermResponse tells. It replaces HeartbeatCheckpoint of Fenced
-CheckpointOf(n) == heartbeat_checkpoint[n]
+\* What a NewTermResponse tells: how long ago, and not when, as ctl has another clock. It
+\* replaces HeartbeatElapsed of Fenced
+ElapsedSinceCheckpoint(n) == now - heartbeat_checkpoint[n]
 
 \* The checkpoint is only in memory. The last yes may have been just before the restart
 CheckpointAfterRestart(n) == now
@@ -124,8 +127,9 @@ RestartWithNewCheckpoint(n) ==
     /\ UNCHANGED now
 
 \* When ctl may name a leader from these NewTermResponses: no lease of an earlier leader
-\* can last any more
-HasWaited(responses) == \A m \in responses : now - m.heartbeat_checkpoint >= Wait
+\* can last any more. It adds the time since each answer arrived, on its own clock
+HasWaited(responses, arrival) ==
+    \A m \in responses : m.heartbeat_elapsed + (now - arrival[m]) >= Wait
 
 -----------------------------------------------------------------------------
 

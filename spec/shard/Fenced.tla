@@ -45,8 +45,8 @@
 (*     their answers, and only those for this term;                        *)
 (*   - it chooses from the answers of a majority, by the best last entry;  *)
 (*   - it names one leader for a term, and gives it the ensemble;          *)
-(*   - it names the leader only once Wait has passed since the latest      *)
-(*     heartbeat_checkpoint of these answers (LinearRead).                 *)
+(*   - it names the leader only once the last heartbeat of each of these   *)
+(*     replicas is at least Wait ago (LinearRead).                         *)
 (*                                                                         *)
 (* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
 (* replica takes the place of a lost one.                                  *)
@@ -63,15 +63,15 @@ NewTermMessage(n, term) == [type |-> "NewTerm", term |-> term, receiver |-> n]
 \* The last entry is the one before the next. BeforeFirst for an empty log
 LastOf(log) == PreviousOf(log, Len(log) + 1)
 
-\* When the replica last said yes to a heartbeat. Only LinearRead has a time, and a
-\* model with leases replaces this: HeartbeatCheckpoint <- CheckpointOf
-HeartbeatCheckpoint(n) == 0
+\* How long ago the replica last said yes to a heartbeat. Only LinearRead knows that, and a
+\* model with leases replaces this: HeartbeatElapsed <- ElapsedSinceCheckpoint
+HeartbeatElapsed(n) == 0
 
 \* The answer to a NewTerm: the replica is fenced in the term. A real one syncs its log
 \* first, so a crash can't take the entry back.
 NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
-     last_entry |-> LastOf(Log(n)), heartbeat_checkpoint |-> HeartbeatCheckpoint(n)]
+     last_entry |-> LastOf(Log(n)), heartbeat_elapsed |-> HeartbeatElapsed(n)]
 
 BecomeLeaderMessage(n, term, ensemble) ==
     [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
@@ -80,7 +80,7 @@ FencedMessages ==
     [type: {"NewTerm"}, term: Nat, receiver: Replicas]
     \union
     [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId,
-     heartbeat_checkpoint: Nat]
+     heartbeat_elapsed: Nat]
     \union
     [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas]
 
