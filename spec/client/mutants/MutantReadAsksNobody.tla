@@ -1,5 +1,5 @@
 ---- MODULE MutantReadAsksNobody ----
-\* The leader answers without asking a majority
-EXTENDS MCRead
-LeaderIsSure(n, read) == TRUE
+\* The leader answers without a lease
+EXTENDS MCLease
+LeaderIsSure(n) == TRUE
 ====

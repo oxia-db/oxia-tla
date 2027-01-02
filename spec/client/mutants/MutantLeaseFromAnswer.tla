@@ -1,6 +1,12 @@
 ---- MODULE MutantLeaseFromAnswer ----
-\* The leader counts the lease from when the answers come
+\* The leader counts the lease from when the Acks come
 EXTENDS MCLease
-\* An answer may come at any time, so also just now
-HasJustCome(sent) == TRUE
+CountFromAck(n) ==
+    /\ IsLeader(n)
+    /\ Receive(LAMBDA m :
+          /\ m.type = "Ack"
+          /\ m.term = state[n].term
+          /\ state' = [state EXCEPT ![n].quorum.acknowledged[m.sender] = Max(@, m.offset),
+                                    ![n].quorum.sent[m.sender] = now])
+    /\ UNCHANGED messages
 ====

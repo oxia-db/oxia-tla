@@ -34,25 +34,30 @@ PreviousOf(log, offset) ==
 (* has one of another leader in that place. By LogsMatch, a follower that  *)
 (* has the entry before has the leader's log up to it.                     *)
 (*                                                                         *)
-(* A real leader also sends one without an entry, to tell only its quorum  *)
-(* offset. Here it sends an entry again that the follower has.             *)
+(* Each Append is a heartbeat too: its Ack also gives the leader its lease *)
+(* (LinearRead). A real leader sends a blank one, without an entry, when   *)
+(* it has none to send. Here it sends an entry again that the follower     *)
+(* has, which does the same.                                               *)
 (***************************************************************************)
 AppendMessage(term, log, offset, quorum_offset) ==
     [type          |-> "Append",
      term          |-> term,         \* the one that the shard of the leader is in
      previous      |-> PreviousOf(log, offset),
      entry         |-> log[offset],  \* its offset, its value, and the term that wrote it
-     quorum_offset |-> quorum_offset]
+     quorum_offset |-> quorum_offset,
+     sent          |-> Time]         \* by the clock of the leader, and only for it
 
-\* The log of the sender is the leader's up to the offset
-AckMessage(n, offset) ==
-    [type |-> "Ack", term |-> state[n].term, sender |-> n, offset |-> offset]
+\* The log of the sender is the leader's up to the offset. It repeats when the Append was
+\* sent, so that the leader doesn't have to remember it
+AckMessage(n, append) ==
+    [type |-> "Ack", term |-> state[n].term, sender |-> n,
+     offset |-> append.entry.offset, sent |-> append.sent]
 
 FollowerMessages ==
     [type: {"Append"}, term: Nat, previous: EntryId, entry: Entry,
-     quorum_offset: Nat]
+     quorum_offset: Nat, sent: Nat]
     \union
-    [type: {"Ack"}, term: Nat, sender: Replicas, offset: Nat]
+    [type: {"Ack"}, term: Nat, sender: Replicas, offset: Nat, sent: Nat]
 
 -----------------------------------------------------------------------------
 
@@ -96,8 +101,9 @@ HandleAppend(n) ==
           /\ m.type = "Append"
           /\ m.term = state[n].term  \* not from the leader of an earlier term
           /\ HasPrevious(Log(n), m)
-          /\ state' = [state EXCEPT ![n].storage = UpdatedStorage(@, m)]
-          /\ Send(AckMessage(n, m.entry.offset)))
+          /\ state' = [state EXCEPT ![n].storage = UpdatedStorage(@, m),
+                                    ![n].heartbeat_checkpoint = Time]
+          /\ Send(AckMessage(n, m)))
 
 -----------------------------------------------------------------------------
 (* What must always hold *)

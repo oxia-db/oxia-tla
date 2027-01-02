@@ -8,5 +8,5 @@ AppendOfAnyTerm(n) ==
           /\ m.term <= state[n].term
           /\ HasPrevious(Log(n), m)
           /\ state' = [state EXCEPT ![n].storage = UpdatedStorage(@, m)]
-          /\ Send(AckMessage(n, m.entry.offset)))
+          /\ Send(AckMessage(n, m)))
 ====

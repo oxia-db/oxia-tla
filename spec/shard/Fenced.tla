@@ -45,8 +45,8 @@
 (*     their answers, and only those for this term;                        *)
 (*   - it chooses from the answers of a majority, by the best last entry;  *)
 (*   - it names one leader for a term, and gives it the ensemble;          *)
-(*   - it names the leader only once the last heartbeat of each of these   *)
-(*     replicas is at least Wait ago (LinearRead).                         *)
+(*   - it names the leader only once the last Ack of each of these         *)
+(*     replicas is long enough ago (LinearRead).                           *)
 (*                                                                         *)
 (* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
 (* replica takes the place of a lost one.                                  *)
@@ -63,15 +63,13 @@ NewTermMessage(n, term) == [type |-> "NewTerm", term |-> term, receiver |-> n]
 \* The last entry is the one before the next. BeforeFirst for an empty log
 LastOf(log) == PreviousOf(log, Len(log) + 1)
 
-\* How long ago the replica last said yes to a heartbeat. Only LinearRead knows that, and a
-\* model with leases replaces this: HeartbeatElapsed <- ElapsedSinceCheckpoint
-HeartbeatElapsed(n) == 0
-
 \* The answer to a NewTerm: the replica is fenced in the term. A real one syncs its log
-\* first, so a crash can't take the entry back.
+\* first, so a crash can't take the entry back. It tells how long ago its checkpoint was,
+\* and not when, as ctl has another clock.
 NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
-     last_entry |-> LastOf(Log(n)), heartbeat_elapsed |-> HeartbeatElapsed(n)]
+     last_entry |-> LastOf(Log(n)),
+     heartbeat_elapsed |-> Time - CheckpointOf(state[n])]
 
 BecomeLeaderMessage(n, term, ensemble) ==
     [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
@@ -183,6 +181,9 @@ DurableOffsets(n) ==
 (* what it still knows. That isn't a value here, so it starts from any     *)
 (* offset up to the one that it had.                                       *)
 (*                                                                         *)
+(* Its checkpoint isn't on disk either. It may have sent an Ack just       *)
+(* before the restart, so it takes the time of the restart.                *)
+(*                                                                         *)
 (* A leader may also stop without a crash, e.g. when it can't reach a      *)
 (* majority. It is then as after a restart that lost nothing.              *)
 (***************************************************************************)
@@ -192,7 +193,8 @@ Restart(n) ==
           state' = [state EXCEPT ![n] =
                        [Fence(@, @.term) EXCEPT
                            !.storage.log = SubSeq(@, 1, durable_offset),
-                           !.storage.quorum_offset = quorum_offset]]
+                           !.storage.quorum_offset = quorum_offset,
+                           !.heartbeat_checkpoint = Time]]
     /\ UNCHANGED messages
 
 -----------------------------------------------------------------------------
