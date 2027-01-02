@@ -17,7 +17,7 @@ FirstLog == <<E(1, 1, NoOp), E(1, 2, Value)>>
 SecondLog == <<E(2, 1, NoOp)>>
 
 LeaderOf(term, log) ==
-    Lead([Fence(NotMember, term) EXCEPT !.storage.log = log], {Replicas})
+    AsLeader([AsFenced(NotMember, term) EXCEPT !.storage.log = log], {Replicas})
 
 \* What the leader has sent
 Appends(term, log) == {AppendMessage(term, log, offset, 0) : offset \in 1..Len(log)}
@@ -26,7 +26,7 @@ AfterTermTwo ==
     /\ state = [n \in Replicas |->
                    CASE n = First  -> LeaderOf(1, FirstLog)
                      [] n = Second -> LeaderOf(2, SecondLog)
-                     [] OTHER      -> Fence(NotMember, 2)]
+                     [] OTHER      -> AsFenced(NotMember, 2)]
     /\ messages = Appends(1, FirstLog) \union Appends(2, SecondLog)
     /\ meta = [term |-> 2, leader |-> Second]
 

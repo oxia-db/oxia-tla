@@ -165,12 +165,12 @@ LeaseNext ==
        /\ NotesArrivals
 
 WithNoOp ==
-    [WithEntry(Fence(NotMember, 1), NoOp, {}) EXCEPT !.storage.quorum_offset = 1]
+    [WithEntry(AsFenced(NotMember, 1), NoOp, {}) EXCEPT !.storage.quorum_offset = 1]
 
 \* The old leader leads term 1, and the others follow it
 AllFollow ==
     /\ state = [n \in Replicas |->
-           IF n = OldLeader THEN Lead(WithNoOp, {Ensemble}) ELSE Follow(WithNoOp)]
+           IF n = OldLeader THEN AsLeader(WithNoOp, {Ensemble}) ELSE AsFollower(WithNoOp)]
     /\ messages = {}
     /\ meta = [term |-> 1, leader |-> OldLeader]
     /\ StartTime

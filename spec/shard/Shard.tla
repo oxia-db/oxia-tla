@@ -120,16 +120,16 @@ States ==
 (* state.                                                                  *)
 (***************************************************************************)
 
-Fence(s, term) ==
+AsFenced(s, term) ==
     [role        |-> "Fenced",
      term        |-> term,
      storage     |-> StorageOf(s),
      lease_stamp |-> LeaseStampOf(s),
      supported   |-> SupportedOf(s)]
 
-Follow(s) == [s EXCEPT !.role = "Follower"]
+AsFollower(s) == [s EXCEPT !.role = "Follower"]
 
-Lead(s, ensembles) ==
+AsLeader(s, ensembles) ==
     [role        |-> "Leader",
      term        |-> s.term,
      storage     |-> s.storage,

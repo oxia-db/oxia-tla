@@ -15,9 +15,6 @@ VARIABLE meta \* what ctl stored: the term, and the leader that it named for it.
 
 vars == <<state, messages, meta>>
 
-\* The replicas that count for a majority. A model may have others beside them
-Ensemble == Replicas
-
 Init ==
     /\ state = [n \in Replicas |-> NotMember]
     /\ messages = {WriteMessage(value) : value \in Values}
@@ -43,15 +40,6 @@ NewTermResponses ==
                       /\ m.term = meta.term
                       /\ m.sender \in Ensemble}
 
-IsEnough(responses) == IsMajority({m.sender : m \in responses}, Ensemble)
-
-\* No other has a better last entry: the term counts first, then the offset
-IsFittest(candidate, responses) ==
-    \A other \in responses :
-        \/ candidate.last_entry.term > other.last_entry.term
-        \/ /\ candidate.last_entry.term = other.last_entry.term
-           /\ candidate.last_entry.offset >= other.last_entry.offset
-
 \* Each replica of the ensemble said that it supports the feature
 IsConfirmed(feature, responses) ==
     \A n \in Ensemble : \E m \in responses : m.sender = n /\ feature \in m.supported
@@ -75,20 +63,6 @@ NameLeader == \E responses \in SUBSET NewTermResponses : NameLeaderFrom(response
 
 -----------------------------------------------------------------------------
 
-\* What a replica does while it doesn't crash or stop to lead
-ReplicaRuns(n) ==
-    \/ HandleNewTerm(n)
-    \/ HandleBecomeLeader(n)
-    \/ HandleNewLeader(n)
-    \/ HandleAppend(n)
-    \/ /\ IsLeader(n)
-       /\ \/ HandleWrite(n)
-          \/ HandleAck(n)
-          \/ \E offset \in 1..Len(Log(n)) :
-                \/ SendEntry(n, offset)
-                \/ AdvanceQuorumOffset(n, offset)
-                \/ Answer(n, offset)
-
 Next ==
     \/ StartElection
     \/ NameLeader
@@ -111,6 +85,7 @@ IsStillNeeded(m) ==
             \E n \in Leaders : /\ m.term = state[n].term
                                /\ state[n].quorum.acknowledged[m.sender] < m.offset
       [] m.type = "NewTermResponse" -> m \in NewTermResponses /\ meta.leader = NoLeader
+      [] m.type = "BecomeLeaderResponse" -> FALSE  \* the ctl of this model doesn't use it
       [] OTHER -> TRUE
 
 \* Two states are the same when they differ only in messages that nobody uses any more

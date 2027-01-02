@@ -10,6 +10,7 @@
 (*     | has the answers of a majority, |                                  *)
 (*     | and takes the best last entry  |                                  *)
 (*     |------ BecomeLeader(term) ----->| appends a no-op, and leads       *)
+(*     |<---- BecomeLeaderResponse -----|                                  *)
 (*                                                                         *)
 (*   leader                              replica                           *)
 (*     |------- Append(term) ---------->| follows the leader of the term   *)
@@ -51,8 +52,9 @@
 (*     this term that it supports, and doesn't choose one that doesn't     *)
 (*     support what is on by its log.                                      *)
 (*                                                                         *)
-(* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
-(* replica takes the place of a lost one, and which features ctl wants.    *)
+(* Not here: the steps of ctl, which keep these rules (spec/ctl/Election). *)
+(* The models of this folder play it, in fewer steps. Nor how a new        *)
+(* replica takes the place of a lost one.                                  *)
 (*                                                                         *)
 (* System model: asynchronous, and replicas crash and recover, any number  *)
 (* of them and at any time. One that loses its disk takes no step any      *)
@@ -80,6 +82,15 @@ BecomeLeaderMessage(n, term, ensemble, features) ==
     [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble,
      features |-> features]
 
+BecomeLeaderResponseMessage(n, term) ==
+    [type |-> "BecomeLeaderResponse", term |-> term, sender |-> n]
+
+GetStatusMessage(n) == [type |-> "GetStatus", receiver |-> n]
+
+GetStatusResponseMessage(n) ==
+    [type |-> "GetStatusResponse", term |-> state[n].term, sender |-> n,
+     role |-> state[n].role]
+
 FencedMessages ==
     [type: {"NewTerm"}, term: Nat, receiver: Replicas]
     \union
@@ -88,6 +99,13 @@ FencedMessages ==
     \union
     [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas,
      features: SUBSET Features]
+    \union
+    [type: {"BecomeLeaderResponse"}, term: Nat, sender: Replicas]
+    \union
+    [type: {"GetStatus"}, receiver: Replicas]
+    \union
+    [type: {"GetStatusResponse"}, term: Nat, sender: Replicas,
+     role: {"NotMember", "Fenced", "Follower", "Leader"}]
 
 -----------------------------------------------------------------------------
 
@@ -107,7 +125,7 @@ HandleNewTerm(n) ==
         /\ m.receiver = n
         /\ \/ m.term > state[n].term
            \/ m.term = state[n].term /\ state[n].role = "Fenced"
-        /\ state' = [state EXCEPT ![n] = Fence(@, m.term)]
+        /\ state' = [state EXCEPT ![n] = AsFenced(@, m.term)]
         /\ Send(NewTermResponseMessage(n, m.term)))
 
 (***************************************************************************)
@@ -144,22 +162,32 @@ TermFeatures(log, m) == FeaturesOn(log) \union m.features
 (* One that restarted with an older version after its answer may not       *)
 (* support the features of the term any more. It doesn't lead.             *)
 (*                                                                         *)
-(* A real replica answers, also when it leads already, or can't lead the   *)
-(* term any more. The answer only tells ctl to stop calling, or to start   *)
-(* the next term. No step here needs it, so it isn't here.                 *)
+(* It answers that it leads, and again when the call comes again while it  *)
+(* leads that term. A real one also answers when it can't lead the term    *)
+(* any more, so that ctl starts the next one at once. ctl may do that at   *)
+(* any time, so that answer isn't here.                                    *)
 (***************************************************************************)
 HandleBecomeLeader(n) ==
-    /\ state[n].role = "Fenced"
+    Receive(LAMBDA m :
+        /\ m.type = "BecomeLeader"
+        /\ m.receiver = n
+        /\ m.term = state[n].term
+        /\ \/ /\ state[n].role = "Fenced"
+              /\ LastOf(Log(n)).term < state[n].term
+              /\ LET features == TermFeatures(Log(n), m)
+                 IN /\ Supports(n, features)
+                    /\ state' = [state EXCEPT ![n] =
+                                    AsLeader(WithEntry(@, NoOp, features), {m.ensemble})]
+           \/ IsLeader(n) /\ UNCHANGED state
+        /\ Send(BecomeLeaderResponseMessage(n, m.term)))
+
+\* It only tells its term and its role. Both may have changed when ctl takes the answer
+HandleGetStatus(n) ==
     /\ Receive(LAMBDA m :
-          /\ m.type = "BecomeLeader"
+          /\ m.type = "GetStatus"
           /\ m.receiver = n
-          /\ m.term = state[n].term
-          /\ LastOf(Log(n)).term < state[n].term
-          /\ LET features == TermFeatures(Log(n), m)
-             IN /\ Supports(n, features)
-                /\ state' = [state EXCEPT ![n] =
-                                Lead(WithEntry(@, NoOp, features), {m.ensemble})])
-    /\ UNCHANGED messages
+          /\ Send(GetStatusResponseMessage(n)))
+    /\ UNCHANGED state
 
 (***************************************************************************)
 (* An Append of a leader that the replica doesn't follow yet. Only the     *)
@@ -182,7 +210,7 @@ HandleNewLeader(n) ==
           /\ m.type = "Append"
           /\ \/ m.term > state[n].term
              \/ m.term = state[n].term /\ state[n].role = "Fenced"
-          /\ state' = [state EXCEPT ![n] = Follow(Fence(@, m.term))])
+          /\ state' = [state EXCEPT ![n] = AsFollower(AsFenced(@, m.term))])
     /\ UNCHANGED messages
 
 (***************************************************************************)
@@ -220,12 +248,43 @@ Restart(n) ==
     /\ \E durable_offset \in DurableOffsets(n), quorum_offset \in 0..QuorumOffset(n),
           supported \in SUBSET Features :
           state' = [state EXCEPT ![n] =
-                       [Fence(@, @.term) EXCEPT
+                       [AsFenced(@, @.term) EXCEPT
                            !.storage.log = SubSeq(@, 1, durable_offset),
                            !.storage.quorum_offset = quorum_offset,
                            !.lease_stamp = Time,
                            !.supported = supported]]
     /\ UNCHANGED messages
+
+\* What a replica does while it doesn't crash or stop to lead
+ReplicaRuns(n) ==
+    \/ HandleNewTerm(n)
+    \/ HandleBecomeLeader(n)
+    \/ HandleNewLeader(n)
+    \/ HandleGetStatus(n)
+    \/ HandleAppend(n)
+    \/ /\ IsLeader(n)
+       /\ \/ HandleWrite(n)
+          \/ HandleAck(n)
+          \/ \E offset \in 1..Len(Log(n)) :
+                \/ SendEntry(n, offset)
+                \/ AdvanceQuorumOffset(n, offset)
+                \/ Answer(n, offset)
+
+-----------------------------------------------------------------------------
+(* How ctl chooses from the NewTermResponses, here for Election and for    *)
+(* the models that play ctl                                                *)
+
+\* The replicas that count for a majority. A model may have others beside them
+Ensemble == Replicas
+
+IsEnough(responses) == IsMajority({m.sender : m \in responses}, Ensemble)
+
+\* No other has a better last entry: the term counts first, then the offset
+IsFittest(candidate, responses) ==
+    \A other \in responses :
+        \/ candidate.last_entry.term > other.last_entry.term
+        \/ /\ candidate.last_entry.term = other.last_entry.term
+           /\ candidate.last_entry.offset >= other.last_entry.offset
 
 -----------------------------------------------------------------------------
 (* What must always hold *)
