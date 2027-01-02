@@ -24,8 +24,8 @@
 (*   renewed  a majority said yes to a later heartbeat: it ends later      *)
 (*   over     the time ran out. It is as with none, until a majority says  *)
 (*            yes again                                                    *)
-(*   gone     the replica was fenced, or restarted: it leads this term no  *)
-(*            more                                                         *)
+(*   gone     the replica handed over (Transfer), was fenced, or           *)
+(*            restarted: it serves this term no more                       *)
 (*                                                                         *)
 (* The lease is no variable: HasLease works it out from the answers and    *)
 (* the time, so there is no state to keep right.                           *)
@@ -109,7 +109,7 @@ Tick ==
 
 \* At the interval, which is any time here
 SendHeartbeat(n) ==
-    /\ IsLeader(n)
+    /\ Serves(n)
     /\ Send(HeartbeatMessage(state[n].term, {}, now))
     /\ UNCHANGED <<state, now, heartbeat_checkpoint>>
 
@@ -174,7 +174,7 @@ MajorityFollows(n, read) == MajorityAnswered(n, LAMBDA m : read \in m.reads)
 QuorumOffsetIsOfOwnTerm(n) == QuorumOffset(n) > 0 /\ IsOfOwnTerm(n, QuorumOffset(n))
 
 HandleRead(n) ==
-    /\ IsLeader(n)
+    /\ Serves(n)
     /\ ~HasLease(n)
     /\ Receive(LAMBDA m :
           /\ m.type = "Read"
@@ -182,7 +182,7 @@ HandleRead(n) ==
     /\ UNCHANGED <<state, now, heartbeat_checkpoint>>
 
 AnswerRead(n) ==
-    /\ IsLeader(n)
+    /\ Serves(n)
     /\ QuorumOffsetIsOfOwnTerm(n)
     /\ Receive(LAMBDA m :
           /\ m.type = "Read"

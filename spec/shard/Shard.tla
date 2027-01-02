@@ -38,14 +38,21 @@ VARIABLE state  \* [Replicas -> States]
 (* The values of a role                                                    *)
 (***************************************************************************)
 
-\* The value of the entry that starts a term (Fenced). No client wrote it
+\* No client writes these two values, only a leader. The no-op starts its term (Fenced),
+\* and a transfer ends it (Transfer)
 NoOp == "NoOp"
+TransferValue == "Transfer"
 
-ASSUME NoOp \notin Values
+ASSUME {NoOp, TransferValue} \intersect Values = {}
 
 \* The term is the one of the leader that wrote the entry, and it stays. The shard has a
 \* term of its own, the one that it is in now (States).
-Entry == [term: Nat, offset: Nat \ {0}, value: Values \union {NoOp}]
+Entry ==
+    [term: Nat, offset: Nat \ {0}, value: Values \union {NoOp}]
+    \union
+    \* It names the next leader, and the ensembles that this one gets
+    [term: Nat, offset: Nat \ {0}, value: {TransferValue},
+     to: Replicas, ensembles: SUBSET SUBSET Replicas]
 
 \* The term and the offset name an entry
 EntryId == [term: Nat, offset: Nat]
