@@ -90,13 +90,14 @@ SendEntry(n, offset) ==
     /\ Send(AppendMessage(state[n].term, Log(n), offset, QuorumOffset(n)))
     /\ UNCHANGED state
 
-\* An older Ack may come late, so the offset never goes back
+\* An older Ack may come late, so neither value goes back
 HandleAck(n) ==
     /\ IsLeader(n)
     /\ Receive(LAMBDA m :
           /\ m.type = "Ack"
           /\ m.term = state[n].term
-          /\ state' = [state EXCEPT ![n].quorum.acknowledged[m.sender] = Max(@, m.offset)])
+          /\ state' = [state EXCEPT ![n].quorum.acknowledged[m.sender] = Max(@, m.offset),
+                                    ![n].quorum.stamp[m.sender] = Max(@, m.stamp)])
     /\ UNCHANGED messages
 
 \* A majority has the log of the leader up to the offset, as far as the leader knows: the

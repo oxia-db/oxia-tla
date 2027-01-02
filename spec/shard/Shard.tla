@@ -34,6 +34,10 @@ CONSTANTS
 
 VARIABLE state  \* [Replicas -> States]
 
+\* Only a lease needs the time (LinearRead). A model with leases replaces this by the real
+\* time, and in any other no time passes
+Time == 0
+
 (***************************************************************************)
 (* The values of a role                                                    *)
 (***************************************************************************)
@@ -76,9 +80,11 @@ Storage == [log: Seq(Entry), quorum_offset: Nat]
 
 EmptyStorage == [log |-> <<>>, quorum_offset |-> 0]
 
-\* What the leader needs for its quorum offset: a majority of each ensemble, one
-\* or two of them, and the last offset that each replica acknowledged
-Quorum == [ensembles: SUBSET SUBSET Replicas, acknowledged: [Replicas -> Nat]]
+\* What the leader needs for its quorum offset and its lease: a majority of each ensemble,
+\* one or two of them, and for each replica the last offset and the latest stamp that it
+\* acknowledged
+Quorum == [ensembles: SUBSET SUBSET Replicas,
+           acknowledged: [Replicas -> Nat], stamp: [Replicas -> Nat]]
 
 \* It has no storage, and is before the first term, which is 1
 NotMember == [role |-> "NotMember", term |-> 0]
@@ -86,30 +92,39 @@ NotMember == [role |-> "NotMember", term |-> 0]
 \* One without a storage starts with an empty one
 StorageOf(s) == IF s = NotMember THEN EmptyStorage ELSE s.storage
 
+\* When the replica last sent an Ack, to any leader, on its own clock. It isn't the stamp of
+\* the Append, which is from the clock of the leader. 0 is never
+LeaseStampOf(s) == IF s = NotMember THEN 0 ELSE s.lease_stamp
+
 States ==
     {NotMember}
-    \union [role: {"Fenced", "Follower"}, term: Nat, storage: Storage]
-    \union [role: {"Leader"}, term: Nat, storage: Storage, quorum: Quorum]
+    \union [role: {"Fenced", "Follower"}, term: Nat, storage: Storage,
+            lease_stamp: Nat]
+    \union [role: {"Leader"}, term: Nat, storage: Storage,
+            lease_stamp: Nat, quorum: Quorum]
 
 (***************************************************************************)
-(* From one state to the next. The storage always goes along. The quorum   *)
-(* doesn't: a leader starts to count again in each term. The caller checks *)
-(* that it may go to that state.                                           *)
+(* From one state to the next. The storage and the lease stamp always go   *)
+(* along. The quorum doesn't: a leader starts to count again in each term. *)
+(* The caller checks that it may go to that state.                         *)
 (***************************************************************************)
 
 Fence(s, term) ==
-    [role    |-> "Fenced",
-     term    |-> term,
-     storage |-> StorageOf(s)]
+    [role        |-> "Fenced",
+     term        |-> term,
+     storage     |-> StorageOf(s),
+     lease_stamp |-> LeaseStampOf(s)]
 
-Follow(s) == [role |-> "Follower", term |-> s.term, storage |-> s.storage]
+Follow(s) == [s EXCEPT !.role = "Follower"]
 
 Lead(s, ensembles) ==
-    [role    |-> "Leader",
-     term    |-> s.term,
-     storage |-> s.storage,
-     quorum  |-> [ensembles    |-> ensembles,
-                  acknowledged |-> [n \in Replicas |-> 0]]]
+    [role        |-> "Leader",
+     term        |-> s.term,
+     storage     |-> s.storage,
+     lease_stamp |-> s.lease_stamp,
+     quorum      |-> [ensembles    |-> ensembles,
+                      acknowledged |-> [n \in Replicas |-> 0],
+                      stamp        |-> [n \in Replicas |-> 0]]]
 
 -----------------------------------------------------------------------------
 

@@ -44,7 +44,9 @@
 (*   - it calls each replica of the ensemble by name, and counts only      *)
 (*     their answers, and only those for this term;                        *)
 (*   - it chooses from the answers of a majority, by the best last entry;  *)
-(*   - it names one leader for a term, and gives it the ensemble.          *)
+(*   - it names one leader for a term, and gives it the ensemble;          *)
+(*   - it names the leader only once the last Ack of each of these         *)
+(*     replicas is long enough ago (LinearRead).                           *)
 (*                                                                         *)
 (* Not here: ctl itself (spec/ctl). The models play it. Nor how a new      *)
 (* replica takes the place of a lost one.                                  *)
@@ -62,10 +64,12 @@ NewTermMessage(n, term) == [type |-> "NewTerm", term |-> term, receiver |-> n]
 LastOf(log) == PreviousOf(log, Len(log) + 1)
 
 \* The answer to a NewTerm: the replica is fenced in the term. A real one syncs its log
-\* first, so a crash can't take the entry back.
+\* first, so a crash can't take the entry back. It tells how long ago its last Ack was,
+\* and not when, as ctl has another clock.
 NewTermResponseMessage(n, term) ==
     [type |-> "NewTermResponse", term |-> term, sender |-> n,
-     last_entry |-> LastOf(Log(n))]
+     last_entry |-> LastOf(Log(n)),
+     lease_elapsed |-> Time - LeaseStampOf(state[n])]
 
 BecomeLeaderMessage(n, term, ensemble) ==
     [type |-> "BecomeLeader", term |-> term, receiver |-> n, ensemble |-> ensemble]
@@ -73,7 +77,8 @@ BecomeLeaderMessage(n, term, ensemble) ==
 FencedMessages ==
     [type: {"NewTerm"}, term: Nat, receiver: Replicas]
     \union
-    [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId]
+    [type: {"NewTermResponse"}, term: Nat, sender: Replicas, last_entry: EntryId,
+     lease_elapsed: Nat]
     \union
     [type: {"BecomeLeader"}, term: Nat, receiver: Replicas, ensemble: SUBSET Replicas]
 
@@ -176,6 +181,9 @@ DurableOffsets(n) ==
 (* what it still knows. That isn't a value here, so it starts from any     *)
 (* offset up to the one that it had.                                       *)
 (*                                                                         *)
+(* Its lease stamp isn't on disk either. It may have sent an Ack just      *)
+(* before the restart, so it takes the time of the restart.                *)
+(*                                                                         *)
 (* A leader may also stop without a crash, e.g. when it can't reach a      *)
 (* majority. It is then as after a restart that lost nothing.              *)
 (***************************************************************************)
@@ -185,7 +193,8 @@ Restart(n) ==
           state' = [state EXCEPT ![n] =
                        [Fence(@, @.term) EXCEPT
                            !.storage.log = SubSeq(@, 1, durable_offset),
-                           !.storage.quorum_offset = quorum_offset]]
+                           !.storage.quorum_offset = quorum_offset,
+                           !.lease_stamp = Time]]
     /\ UNCHANGED messages
 
 -----------------------------------------------------------------------------

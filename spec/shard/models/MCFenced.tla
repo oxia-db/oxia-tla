@@ -52,16 +52,17 @@ IsFittest(candidate, responses) ==
         \/ /\ candidate.last_entry.term = other.last_entry.term
            /\ candidate.last_entry.offset >= other.last_entry.offset
 
-\* ctl chooses from some responses, as others may be lost
-NameLeader ==
+NameLeaderFrom(responses) ==
     /\ meta.leader = NoLeader
-    /\ \E responses \in SUBSET NewTermResponses :
-          /\ IsEnough(responses)
-          /\ \E candidate \in responses :
-                /\ IsFittest(candidate, responses)
-                /\ meta' = [meta EXCEPT !.leader = candidate.sender]
-                /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble))
+    /\ IsEnough(responses)
+    /\ \E candidate \in responses :
+          /\ IsFittest(candidate, responses)
+          /\ meta' = [meta EXCEPT !.leader = candidate.sender]
+          /\ Send(BecomeLeaderMessage(candidate.sender, meta.term, Ensemble))
     /\ UNCHANGED state
+
+\* ctl chooses from some responses, as others may be lost
+NameLeader == \E responses \in SUBSET NewTermResponses : NameLeaderFrom(responses)
 
 -----------------------------------------------------------------------------
 
