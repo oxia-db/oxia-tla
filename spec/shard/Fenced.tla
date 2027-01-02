@@ -100,7 +100,7 @@ HandleNewTerm(n) ==
         /\ m.receiver = n
         /\ \/ m.term > state[n].term
            \/ m.term = state[n].term /\ state[n].role = "Fenced"
-        /\ state' = [state EXCEPT ![n] = Fence(@, m.term)]
+        /\ state' = [state EXCEPT ![n] = AsFenced(@, m.term)]
         /\ Send(NewTermResponseMessage(n, m.term)))
 
 (***************************************************************************)
@@ -133,7 +133,7 @@ HandleBecomeLeader(n) ==
           /\ m.receiver = n
           /\ m.term = state[n].term
           /\ LastOf(Log(n)).term < state[n].term
-          /\ state' = [state EXCEPT ![n] = Lead(WithEntry(@, NoOp), {m.ensemble})])
+          /\ state' = [state EXCEPT ![n] = AsLeader(WithEntry(@, NoOp), {m.ensemble})])
     /\ UNCHANGED messages
 
 (***************************************************************************)
@@ -157,7 +157,7 @@ HandleNewLeader(n) ==
           /\ m.type = "Append"
           /\ \/ m.term > state[n].term
              \/ m.term = state[n].term /\ state[n].role = "Fenced"
-          /\ state' = [state EXCEPT ![n] = Follow(Fence(@, m.term))])
+          /\ state' = [state EXCEPT ![n] = AsFollower(AsFenced(@, m.term))])
     /\ UNCHANGED messages
 
 (***************************************************************************)
@@ -191,7 +191,7 @@ Restart(n) ==
     /\ state[n] # NotMember
     /\ \E durable_offset \in DurableOffsets(n), quorum_offset \in 0..QuorumOffset(n) :
           state' = [state EXCEPT ![n] =
-                       [Fence(@, @.term) EXCEPT
+                       [AsFenced(@, @.term) EXCEPT
                            !.storage.log = SubSeq(@, 1, durable_offset),
                            !.storage.quorum_offset = quorum_offset,
                            !.lease_stamp = Time]]

@@ -8,6 +8,6 @@ LeadWithoutNoOp(n) ==
           /\ m.receiver = n
           /\ m.term = state[n].term
           /\ LastOf(Log(n)).term < state[n].term
-          /\ state' = [state EXCEPT ![n] = Lead(@, {m.ensemble})])
+          /\ state' = [state EXCEPT ![n] = AsLeader(@, {m.ensemble})])
     /\ UNCHANGED messages
 ====

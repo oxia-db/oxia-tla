@@ -71,7 +71,7 @@ EagerSpec == Init /\ [][EagerNext]_vars
 TermOneStarts(leader) ==
     /\ state = [n \in Replicas |->
            IF n = leader
-           THEN Lead(WithEntry(Fence(NotMember, 1), NoOp), {Replicas})
+           THEN AsLeader(WithEntry(AsFenced(NotMember, 1), NoOp), {Replicas})
            ELSE NotMember]
     /\ messages = {}
     /\ meta = [term |-> 1, leader |-> leader]
